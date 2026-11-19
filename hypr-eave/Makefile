@@ -7,8 +7,9 @@ BUILD    = build
 SOURCES  = $(wildcard src/*.cpp)
 SHADERS  = $(wildcard shaders/*)
 OBJECTS  = $(SOURCES:src/%.cpp=$(BUILD)/%.o) $(BUILD)/eave-glass-v1.o
-# -MMD: each object also depends on the Hyprland headers it read, so a Hyprland update rebuilds.
-CXXFLAGS += -std=c++2b -fPIC -O2 -g -MMD -MP -Wall -Wextra -Werror -Wno-unused-parameter -I$(BUILD) $(shell pkg-config --cflags $(PKGS))
+# -MD: each object also depends on the Hyprland headers it read, so a Hyprland update rebuilds. Not
+# -MMD: gcc counts headers under /usr/include as system ones and leaves Hyprland's out of the .d files.
+CXXFLAGS += -std=c++2b -fPIC -O2 -g -MD -MP -Wall -Wextra -Werror -Wno-unused-parameter -I$(BUILD) $(shell pkg-config --cflags $(PKGS))
 
 hypr-eave.so: $(OBJECTS)
 	$(CXX) -shared $^ -o $@
