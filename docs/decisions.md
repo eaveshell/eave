@@ -2607,7 +2607,7 @@ The binary grows 1.27 MB: 75 KB for `eave doctor`, about 565 KB for `essential` 
   - the pass's element list.
 - **Unloading.** The plugin pins itself mapped (`RTLD_NODELETE`), because clients hold objects whose code is the plugin's. On unload those objects turn inert, and only the client destroys them. The global is removed, and eave falls back to dark islands.
 - **Errors.** Every entry point catches exceptions. A shader or framebuffer failure turns glass off for the session, with one notification.
-- **Builds.** A plugin built for another Hyprland refuses to load (the API hash). `eave-build` rebuilds it every run against the installed headers.
+- **Builds.** A plugin built for another Hyprland refuses to load (the API hash). `eave-build` rebuilds it every run against the installed headers. *(Since [D-136](#d-136-a-hyprland-update-rebuilds-hypr-eave), a Hyprland update runs `eave-build` too.)*
 - **Transforms.** Rotated monitors map through the monitor's transform, and the shaders think upright.
 - **Color.** Off sRGB (HDR, wide gamut), the glass stays but the ink's contrast math is off.
 
@@ -3252,3 +3252,18 @@ The apps thread runs only while the popover is open.
 - **An `eave-keyring` package for the key:** the usual way for larger repositories, but it's a second package to build and sign, for one `pacman-key` command.
 
 **Why:** the AUR package compiles eave-build on every upgrade, which takes minutes and a toolchain at install time. A repository makes it a download, and the signature is checked by pacman like any official package's.
+
+## D-136: A Hyprland update rebuilds hypr-eave
+
+**Status:** accepted (2026-12-03). Amends [D-22](#d-22-rebuilding-for-pluginstoml-happens-outside-the-bar) and [D-112](#d-112-glass-drawn-by-a-hyprland-plugin-that-eave-tells-whats-glass).
+
+**Problem:** hypr-eave loads only into the Hyprland it was built for. The API hash Hyprland checks is its commit plus the minor versions of aquamarine, hyprutils, hyprgraphics, hyprcursor and hyprlang. On 2026-12-03 Arch rebuilt Hyprland 0.57.2 against hyprgraphics 0.7: same commit, new hash. The plugin refused to load, so the glass went dark, until someone ran `eave-build` and restarted Hyprland. Nothing ran `eave-build` after an update: `eave-rebuild.path` watched config.toml only. The Makefile tracking Hyprland's headers (`-MD`) only helps once something runs it.
+
+**What:** `eave-rebuild.path` also watches `/usr/include/hyprland/src/version.h`. Every Hyprland package rewrites it, and it holds the versions the hash is made of. The path unit runs `eave-build` at idle priority. The bar's binary doesn't change, so it isn't restarted. hypr-eave is rebuilt and installed, and the next Hyprland to start loads it. The running one keeps the plugin it has, and the new Hyprland binary only runs after a restart anyway.
+
+**Alternatives:**
+- **A pacman hook:** runs as root, while the build is per user, and it's Arch only.
+- **eave-build checking the hash at each login:** catches it only once Hyprland has already refused the plugin, one restart too late.
+- **`eave doctor` alone:** it already warns, but only when someone runs it.
+
+**Why:** the header is the exact thing the hash is made of, it moves only when Hyprland's package does, and systemd already watches config.toml the same way.
