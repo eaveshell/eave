@@ -163,6 +163,7 @@ systemctl --user enable --now eave-rebuild.path   # eave-build init put the unit
 - Saving while a build runs doesn't start a second build, and that save isn't queued either. If you started using another widget mid-build, save again once the build is done.
 - It works whether the bar runs as the service or from the Hyprland config. In the second case it relaunches the bar through Hyprland's socket. If systemd's environment has no `HYPRLAND_INSTANCE_SIGNATURE`, it uses the one Hyprland that's running, and it gives up (leaving the old bar running) only when there are several.
 - `eave-build init` writes the real path into `PathChanged=` when `XDG_CONFIG_HOME` isn't `~/.config`.
+- It also runs when a Hyprland update rewrites `/usr/include/hyprland/src/version.h`, so [hypr-eave](#glass) is rebuilt for the new Hyprland ([D-136](decisions.md)).
 - `eave-build init` writes its own full path into `ExecStart=`. systemd looks up a bare command name only in `/usr/bin` and `/usr/local/bin`, not in `~/.cargo/bin`.
 
 ## Hyprland's layer animation
@@ -302,7 +303,7 @@ Then open the power popover again: it looks for them each time it opens. A targe
 hl.plugin.load(os.getenv("HOME") .. "/.local/share/eave/hypr-eave.so")
 ```
 
-Without it, the glass theme looks like the dark one. In every theme, it also puts the pointer under the notch and the grown edge, as under a physical notch ([D-113](decisions.md)). `plugin:hypreave:cursor_under = false` turns that off. A plugin only loads into the Hyprland it was built for. After updating Hyprland, run `eave-build`, then restart Hyprland. A rebuilt plugin also takes effect only when Hyprland restarts: loading the same path again gets the code already in memory.
+Without it, the glass theme looks like the dark one. In every theme, it also puts the pointer under the notch and the grown edge, as under a physical notch ([D-113](decisions.md)). `plugin:hypreave:cursor_under = false` turns that off. A plugin only loads into the Hyprland it was built for. When a Hyprland update replaces its headers, the [path unit](#rebuild-automatically-when-configtoml-changes) runs `eave-build`, which rebuilds the plugin; the next Hyprland you start loads it ([D-136](decisions.md)). Without the path unit, run `eave-build` after updating Hyprland, then restart Hyprland. A rebuilt plugin also takes effect only when Hyprland restarts: loading the same path again gets the code already in memory.
 
 Over something bright, an island's text turns dark so it stays readable. Popovers, the dormer and dialogs are glass too; the dormer, and a dialog that drops from the notch, once they let go of it. The notch, the grown edge, islands attached to an edge and a solid bar stay black: they stand for the screen's border. Tune it in config.toml:
 
