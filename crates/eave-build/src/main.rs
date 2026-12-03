@@ -1405,6 +1405,7 @@ mod tests {
 
         let path = customize_unit(UNITS[1].1, Some(Path::new("/c/eave.toml")), exe);
         assert!(path.contains("PathChanged=/c/eave.toml"));
+        assert!(path.contains("PathChanged=/usr/include/hyprland/src/version.h"));
 
         // The update units keep their command and flag.
         for (name, unit) in &UNITS[3..] {
