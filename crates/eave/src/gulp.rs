@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
-use iced::{Element, Event, Length, Rectangle, Size, Transformation, window};
+use iced::{Element, Event, Length, Rectangle, Size, Transformation};
 
 use crate::theme;
 
@@ -117,7 +117,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Gulp<'_, M> {
         shell: &mut Shell<'_, M>,
         viewport: &Rectangle,
     ) {
-        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+        if let Some(now) = &crate::shown::frame(event) {
             tree.state.downcast_mut::<State>().step(*now);
             shell.request_redraw();
         }

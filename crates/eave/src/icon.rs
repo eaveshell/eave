@@ -12,10 +12,10 @@ use std::f32::consts::{PI, TAU};
 use std::time::Instant;
 
 use eave_api::ui::Icon;
+use iced::mouse;
 use iced::widget::Action;
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke, path::Arc};
 use iced::{Color, Element, Event, Point, Radians, Rectangle, Renderer, Size, Theme, Vector};
-use iced::{mouse, window};
 
 use crate::squish;
 use crate::theme::{self, Palette};
@@ -161,7 +161,7 @@ impl<M> canvas::Program<M> for Glyph {
         _bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Option<Action<M>> {
-        let Event::Window(window::Event::RedrawRequested(now)) = event else {
+        let Some(now) = &crate::shown::frame(event) else {
             return None;
         };
         let charging = matches!(self.icon, Icon::Battery { charging: true, .. });

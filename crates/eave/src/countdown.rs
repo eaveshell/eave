@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use iced::advanced::widget::Tree;
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
-use iced::{Border, Element, Event, Length, Rectangle, Size, window};
+use iced::{Border, Element, Event, Length, Rectangle, Size};
 
 use crate::theme;
 
@@ -99,7 +99,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Countdown {
         _viewport: &Rectangle,
     ) {
         // Asks for the frame in which the bar is a pixel shorter, not for every frame.
-        if let Event::Window(window::Event::RedrawRequested(now)) = event
+        if let Some(now) = &crate::shown::frame(event)
             && let Some(ends) = self.ends
             && ends > *now
         {

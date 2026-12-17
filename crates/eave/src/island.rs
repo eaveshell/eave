@@ -42,7 +42,9 @@ use crate::jelly::{self, Jelly, Side};
 use crate::join::{self, Join, Joining};
 use crate::pour;
 use crate::snapshot::{self, Snapshot};
-use crate::spring::{FADE, HAND, MAKE_WAY, MAX_FRAME, MORPH, REACT, REST_DISTANCE, Spring};
+use crate::spring::{
+    FADE, HAND, MAKE_WAY, MAX_FRAME, MORPH, REACT, REST_DISTANCE, STALLED_FRAME, Spring,
+};
 use crate::squircle::{self, CornerShape, Polygons, squircle_corners, warp};
 use crate::squish::{self, Squish};
 use crate::theme::{self, Palette};
@@ -389,6 +391,11 @@ struct State {
     /// Pictures of both sides while it turns into its popover and back (D-124). In a cell, since
     /// they're taken as it's drawn.
     crossing: RefCell<Option<Crossing>>,
+    /// Whether pictures were taken as it was last drawn, which stalls that frame.
+    pictured: Cell<bool>,
+    /// Whether the surface has a new size this frame: its buffers are made again as it's drawn,
+    /// which stalls it.
+    resized: bool,
     /// Whether the pointer is over the island, which shows the toggle.
     hovered: bool,
     /// Where the island itself is within its layout, from the layout's left, and how wide: the
@@ -498,6 +505,9 @@ struct Motion {
     pushing: f32,
     /// The previous frame, while something is moving.
     last: Option<Instant>,
+    /// Whether the last frame stalled on something the island knows of: pictures taken, or the
+    /// surface made again at a new size. The next step covers one frame, not the stall.
+    stalled: bool,
     /// Which end items come out of and go back into: the toggle's.
     from: Horizontal,
     /// Whether the collapsible items were just shown: they come out of the toggle even one alone.
@@ -541,6 +551,7 @@ impl Default for Motion {
             pushed: 0.0,
             pushing: 0.0,
             last: None,
+            stalled: false,
             from: Horizontal::Right,
             opening: false,
             leaving: Vec::new(),
@@ -1700,11 +1711,17 @@ impl Motion {
             return false;
         }
         // The first frame after rest has no elapsed time to cover; a long stall is cut short so
-        // the springs pick up where they were instead of jumping.
+        // the springs pick up where they were instead of jumping. One the island caused covers
+        // a frame: it came as the shape set off, and a pause there reads as nothing.
+        let most = if std::mem::take(&mut self.stalled) {
+            STALLED_FRAME
+        } else {
+            MAX_FRAME
+        };
         let elapsed = self
             .last
             .map_or(Duration::ZERO, |last| now.saturating_duration_since(last))
-            .min(MAX_FRAME)
+            .min(most)
             .as_secs_f32();
         self.last = Some(now);
         for spring in self.springs() {
@@ -2176,6 +2193,7 @@ fn cross_at<M>(
             });
         });
         let content = snapshot::of(content, tree, content_layout, theme, style, cursor);
+        state.pictured.set(true);
         *crossing = Some(Crossing {
             key: popover.key,
             open: popover.open,
@@ -2746,6 +2764,8 @@ impl<M: Clone> Widget<M, iced::Theme, iced::Renderer> for Island<'_, M> {
             shape_fill: Cell::new(Color::TRANSPARENT),
             panel: None,
             crossing: RefCell::new(None),
+            pictured: Cell::new(false),
+            resized: false,
             hovered: false,
             toggle_shown: false,
             expanded: None,
@@ -3107,9 +3127,15 @@ impl<M: Clone> Widget<M, iced::Theme, iced::Renderer> for Island<'_, M> {
             {
                 motion.release();
             }
+            // Comes before the frame drawn at the new size, in the same update.
+            Event::Window(window::Event::Resized(_)) => state.resized = true,
             // Every frame starts with this event.
-            Event::Window(window::Event::RedrawRequested(now)) => {
+            Event::Window(window::Event::RedrawRequested(drawn)) => {
+                let now = &crate::shown::at(*drawn);
+                motion.stalled |= state.pictured.take();
                 motion.step(*now);
+                // The stall comes after this step, as the frame is drawn: the next one is cut.
+                motion.stalled |= std::mem::take(&mut state.resized);
                 motion.turn_ink(self.backdrop);
                 // Before anything is drawn: the island it joins draws it this frame.
                 motion.publish();

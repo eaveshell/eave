@@ -13,7 +13,7 @@ use iced::advanced::graphics::geometry::Renderer as _;
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
 use iced::widget::canvas::{Cache, Path};
-use iced::{Element, Event, Length, Point, Rectangle, Size, Vector, window};
+use iced::{Element, Event, Length, Point, Rectangle, Size, Vector};
 
 use crate::hand::{self, rubber_band};
 use crate::notch::Notch;
@@ -584,7 +584,7 @@ impl<M: Clone> Widget<M, iced::Theme, iced::Renderer> for Bezel<M> {
         if self.touchable || state.press.is_some() {
             self.hand(state, event, bounds, cursor, shell);
         }
-        if let Event::Window(window::Event::RedrawRequested(now)) = event
+        if let Some(now) = &crate::shown::frame(event)
             && !state.at_rest()
         {
             let elapsed = state

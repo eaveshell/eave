@@ -373,7 +373,8 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Tabs<'_, M> {
                 }
             }
             // Every frame starts with this event, after layout, so the target is current.
-            Event::Window(window::Event::RedrawRequested(now)) => {
+            Event::Window(window::Event::RedrawRequested(drawn)) => {
+                let now = &crate::shown::at(*drawn);
                 let target = segment(layout.bounds().width, self.names.len(), current);
                 let mark = state.motion.step(Some(target), *now);
                 let pages = state.pages.step(*now);
