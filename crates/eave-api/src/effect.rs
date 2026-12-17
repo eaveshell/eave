@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use crate::Task;
+use crate::pick::Pick;
 
 /// What [`Widget::update`](crate::Widget::update) asks for: async work, plus requests to the host.
 pub struct Effect<M> {
@@ -8,6 +9,7 @@ pub struct Effect<M> {
     popover: Option<PopoverRequest>,
     dialog: Option<DialogRequest>,
     nudge: Option<NudgeRequest>,
+    pick: Option<Pick<M>>,
 }
 
 #[doc(hidden)]
@@ -63,6 +65,7 @@ impl<M> Effect<M> {
             popover: None,
             dialog: None,
             nudge: None,
+            pick: None,
         }
     }
 
@@ -72,6 +75,7 @@ impl<M> Effect<M> {
             popover: None,
             dialog: None,
             nudge: None,
+            pick: None,
         }
     }
 
@@ -130,6 +134,20 @@ impl<M> Effect<M> {
             lasting: Some(lasting),
         });
         self
+    }
+
+    /// Asks the host to draw `pick`: a selection over the frames it carries. Its answer comes back
+    /// as a message.
+    pub fn pick(mut self, pick: Pick<M>) -> Self {
+        self.pick = Some(pick);
+        self
+    }
+
+    /// The pick request, taken before [`Effect::into_parts`], which leaves it out to keep its
+    /// shape.
+    #[doc(hidden)]
+    pub fn take_pick(&mut self) -> Option<Pick<M>> {
+        self.pick.take()
     }
 
     #[doc(hidden)]
