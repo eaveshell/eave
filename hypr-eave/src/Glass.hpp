@@ -181,6 +181,8 @@ namespace Glass {
         bool                     sdr  = true; // the ink's contrast math holds (8-bit-ish sRGB)
         SState                   state;
         CBox                     global; // the surface, logical px on the whole desktop
+        CRegion                  area;   // where its glass can be drawn, monitor px (`glassArea`)
+        CBox                     areaFb; // around all of it, framebuffer px
 
         // What eave said, as the shaders take it (`records`): boxes in s px, each one's fill with
         // its ink in w (-1 for solid), and each glass island's channel of the field (-1 for solid).

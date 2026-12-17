@@ -3315,3 +3315,18 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 - **Glass.** With `theme = "glass"`, half the frames of a morph are shown 12.5 ms apart: Hyprland is late. hypr-eave copies, frosts and draws the glass over the whole surface, which is as tall as the screen while a popover is out. Next.
 
 **Cost:** no new dependency: `rustix` (already in the tree) gets the `time` feature in layershellev, to read the monotonic clock presentation times are on. One `wp_presentation_feedback` per frame drawn.
+## D-139: The glass works only around the islands
+
+**Status:** accepted (2026-12-18). The user found glass morphs smooth on their own bar, together with `depth = 2` in their config. Amends [D-112](#d-112-glass-drawn-by-a-hyprland-plugin-that-eave-tells-whats-glass) and does part of D-119's item 3 in another way.
+
+**Problem:** with `theme = "glass"`, a popover's morph ran at 80–120 fps unevenly: on Asahi, frames Hyprland is late for are shown half a refresh later, and 60–80% of them were (the dark theme: ~8%). hypr-eave copied, frosted and keyed the glass over the whole surface, and damaged all of it, and while anything is out of the bar the surface is as tall as the screen (D-128): a 3024×1964 copy each frame, mostly empty.
+
+**Decision:** `glassArea` is where the glass can be drawn: each region eave said, as far as an island may wobble past it (`ISLAND_MARGIN`). The backdrop is copied around its extents (plus the glass's reach), the key is drawn over them, and only it is damaged and remembered as drawn. The field is still the whole surface's.
+
+**Measured** (the user's bar morphing its clock popover, a test bar reading presentation times, Asahi at 120 Hz): frames shown a refresh apart went from 18–26% to 35–41%. GPU timer queries per glass job per frame: frost 1.5–2.3 ms (7 passes at `depth = 4`), field 1.1–1.5 ms (3 passes), key ~0.5 ms. Halving the area barely moved them: on Asahi each pass costs ~0.2–0.3 ms however small. So the rest is the number of passes, and `depth` is the user's lever: `depth = 2` frosts in 3 passes instead of 7.
+
+**Turned down:** reusing the frost while nothing under the bar changes. It's the biggest saving left, but knowing that needs hooking Hyprland's damage functions, and the user doesn't want the plugin hooking Hyprland's internals.
+
+**Still open:** the field over the islands only (fewer texels, same passes); the copy at half resolution (one pass less, a little less frost); eave damages its whole surface every frame (wgpu has no incremental present), so Hyprland redraws everything under it.
+
+**Cost:** none: less GPU work, and the backdrop buffer grows only to the islands' extents.
