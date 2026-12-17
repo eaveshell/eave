@@ -355,28 +355,19 @@ impl Battery {
             .forecast
             .as_ref()
             .and_then(|forecast| forecast.estimate.as_ref());
+        let what = match (reading.state, reading.charge_limit) {
+            (State::Charging, Some(limit)) => format!("until {limit}%"),
+            (State::Charging, None) => "until full".to_string(),
+            _ => "until empty".to_string(),
+        };
         let (when, what) = match reading.state {
             State::Charging | State::Discharging => {
                 let charging = reading.state == State::Charging;
                 match self.left() {
-                    Some(seconds) => (
-                        duration(seconds),
-                        if charging {
-                            "until full"
-                        } else {
-                            "until empty"
-                        }
-                        .to_string(),
-                    ),
-                    None if estimate.is_some_and(|e| e.beyond && e.to_full == charging) => (
-                        "Over 2 days".into(),
-                        if charging {
-                            "until full"
-                        } else {
-                            "until empty"
-                        }
-                        .to_string(),
-                    ),
+                    Some(seconds) => (duration(seconds), what),
+                    None if estimate.is_some_and(|e| e.beyond && e.to_full == charging) => {
+                        ("Over 2 days".into(), what)
+                    }
                     None if charging => ("Charging".into(), String::new()),
                     None => ("On battery".into(), String::new()),
                 }
