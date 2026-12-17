@@ -672,7 +672,15 @@ impl Battery {
     /// What the capsule says: the time left in minutes, or the percentage when there's no time
     /// to give.
     fn readout(&self) -> ui::Readout {
-        match self.left() {
+        // ebb says it's further out than it looks: the kernel's guess isn't worth showing.
+        let charging = self.charging();
+        let beyond = self
+            .reading
+            .forecast
+            .as_ref()
+            .and_then(|forecast| forecast.estimate.as_ref())
+            .is_some_and(|estimate| estimate.beyond && estimate.to_full == charging);
+        match self.left().filter(|_| !beyond) {
             Some(seconds) if (seconds + 30) / 60 > 0 => {
                 ui::Readout::Span(((seconds + 30) / 60) as u32)
             }
@@ -1044,6 +1052,17 @@ mod tests {
         assert_eq!(widget.left(), Some(3600));
         widget.reading.state = State::Full;
         assert_eq!(widget.left(), None);
+    }
+
+    #[test]
+    fn beyond_ebbs_horizon_shows_the_percentage() {
+        let mut widget = battery(62.0, State::Discharging);
+        widget.reading.time_to_empty = 3600;
+        widget.reading.forecast = Some(learned(false, 7200, true));
+        assert_eq!(widget.readout(), ui::Readout::Percent(62));
+        // An estimate the other way says nothing about this direction.
+        widget.reading.forecast = Some(learned(true, 7200, true));
+        assert_eq!(widget.readout(), ui::Readout::Span(60));
     }
 
     #[test]
