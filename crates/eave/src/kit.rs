@@ -28,6 +28,7 @@ use crate::countdown::Countdown;
 use crate::counter::Counter;
 use crate::cover;
 use crate::field::Field;
+use crate::forecast::Forecast;
 use crate::glass;
 use crate::glide::Glide;
 use crate::gulp::Gulp;
@@ -980,7 +981,8 @@ pub fn fingerprint<M>(node: &Node<M>, hasher: &mut impl Hasher) {
         | Kind::Fill
         | Kind::Slider { .. }
         | Kind::Toggle { .. }
-        | Kind::Meter { .. } => {}
+        | Kind::Meter { .. }
+        | Kind::Forecast { .. } => {}
     }
 }
 
@@ -1046,6 +1048,7 @@ pub fn wanted<M: 'static>(node: Node<M>, out: &mut Wanted) {
         | Kind::Counter { .. }
         | Kind::Span { .. }
         | Kind::Capsule { .. }
+        | Kind::Forecast { .. }
         | Kind::Separator
         | Kind::Empty
         | Kind::Fill
@@ -1629,6 +1632,13 @@ fn render<'a>(node: Node<AnyMessage>, ctx: Ctx, icons: &Icons) -> Element<'a, An
             limit,
             tone,
         } => Meter::new(fraction, limit, ctx.color(tone)).into(),
+        Kind::Forecast {
+            charge,
+            clock,
+            past,
+            ahead,
+            tone,
+        } => Forecast::new(charge, clock, past, ahead, ctx.color(tone)).into(),
         Kind::TextInput {
             placeholder,
             value,

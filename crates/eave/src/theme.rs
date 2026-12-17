@@ -489,6 +489,13 @@ pub const CAPSULE_HEIGHT: f32 = 14.0;
 pub const CAPSULE_TEXT: f32 = 10.5;
 pub const CAPSULE_PAD: f32 = 5.5;
 pub const CAPSULE_UNIT_ALPHA: f32 = 0.6;
+/// The charge chart ([`eave_api::ui::forecast`]): how many minutes it shows before now and after,
+/// its height, hour labels and all, and the most minutes between two samples of the past that
+/// its line still joins (a longer gap, like a suspend, breaks it).
+pub const FORECAST_PAST: f32 = 60.0;
+pub const FORECAST_AHEAD: f32 = 150.0;
+pub const FORECAST_HEIGHT: f32 = 150.0;
+pub const FORECAST_GAP: f32 = 3.0;
 /// While charging, the battery gulps like a bottle being poured: a few gulps, then a long rest
 /// with no frames at all. One gulp, and the time from one burst of gulps to the next.
 pub const BATTERY_GULP: Duration = Duration::from_millis(380);
