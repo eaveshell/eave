@@ -230,18 +230,15 @@ impl Widget for Battery {
             return None;
         }
         let reading = &self.reading;
-        let percent = self.percent();
-        let hero = ui::row([
-            ui::display(ui::counter(percent.into(), 0..=100, "%")),
-            ui::fill(),
-            ui::column(self.outlook()),
-        ])
+        let mut chart = ui::forecast(
+            (reading.percentage / 100.0).clamp(0.0, 1.0) as f32,
+            clock_now(),
+        )
         .tone(self.tone());
-        let mut meter = ui::meter(f32::from(percent) / 100.0).tone(self.tone());
-        if let Some(limit) = reading.charge_limit {
-            meter = meter.limit(f32::from(limit) / 100.0);
+        if let Some(ahead) = self.ahead() {
+            chart = chart.ahead(ahead);
         }
-        let mut parts = vec![hero, meter];
+        let mut parts = vec![self.hero(), chart];
         if let Some(activity) = reading.forecast.as_ref().and_then(|f| f.activity.as_ref()) {
             parts.push(now(activity));
         }
@@ -275,31 +272,111 @@ impl Widget for Battery {
 }
 
 impl Battery {
-    /// Beside the percentage: the time left and what it's until, with ebb's range under it, or
-    /// the state when there's no time to give.
-    fn outlook(&self) -> Vec<Node<Message>> {
+    /// The popover's header: the time left large, with what it's until and when, and the
+    /// percentage and power across from it. With no time to give, the percentage large and the
+    /// state beside it.
+    fn hero(&self) -> Node<Message> {
+        let reading = &self.reading;
+        let tone = self.tone();
+        let ui::Readout::Span(minutes) = self.readout() else {
+            return ui::row([
+                ui::display(ui::counter(self.percent().into(), 0..=100, "%")),
+                ui::fill(),
+                ui::column(self.state_text()),
+            ])
+            .tone(tone);
+        };
+        let target = match (self.charging(), reading.charge_limit) {
+            (false, _) => "empty".to_string(),
+            (true, Some(limit)) => format!("{limit}%"),
+            (true, None) => "full".to_string(),
+        };
+        let arrival = (u32::from(clock_now()) + minutes) % (24 * 60);
+        let until = format!(
+            "until {target}, around {}:{:02}",
+            arrival / 60,
+            arrival % 60
+        );
+        let mut side = vec![ui::label(format!("{}%", self.percent()))];
+        if reading.energy_rate > 0.05 {
+            let power = if self.charging() {
+                format!("{} in", watts(reading.energy_rate))
+            } else {
+                watts(reading.energy_rate)
+            };
+            side.push(ui::label(power).tone(Tone::Dim));
+        }
+        ui::row([
+            ui::column([
+                ui::display(ui::span(minutes)).tone(tone),
+                ui::label(until).tone(Tone::Dim),
+            ]),
+            ui::fill(),
+            ui::column(side),
+        ])
+    }
+
+    /// Where the charge is heading, when there's a time to give: ebb's range when its method
+    /// gives one, the single time otherwise.
+    fn ahead(&self) -> Option<ui::Ahead> {
+        let ui::Readout::Span(median) = self.readout() else {
+            return None;
+        };
+        let charging = self.charging();
+        let to = if charging {
+            self.reading
+                .charge_limit
+                .map_or(1.0, |limit| f32::from(limit) / 100.0)
+        } else {
+            0.0
+        };
+        let minutes = |seconds: i64| ((seconds + 30) / 60).max(0) as u32;
+        let (low, high) = self
+            .reading
+            .forecast
+            .as_ref()
+            .and_then(|forecast| forecast.estimate.as_ref())
+            .filter(|e| e.method == Method::Habits && e.to_full == charging && !e.beyond)
+            .map_or((median, median), |e| {
+                (minutes(e.low).min(median), minutes(e.high).max(median))
+            });
+        Some(ui::Ahead {
+            to,
+            median,
+            low,
+            high,
+        })
+    }
+
+    /// What there is to say when there's no time to give.
+    fn state_text(&self) -> Vec<Node<Message>> {
         let reading = &self.reading;
         let estimate = reading
             .forecast
             .as_ref()
             .and_then(|forecast| forecast.estimate.as_ref());
-        let until_full = match reading.charge_limit {
-            Some(limit) => format!("until {limit}%"),
-            None => "until full".into(),
-        };
         let (when, what) = match reading.state {
             State::Charging | State::Discharging => {
                 let charging = reading.state == State::Charging;
-                let what = if charging {
-                    until_full
-                } else {
-                    "until empty".into()
-                };
                 match self.left() {
-                    Some(seconds) => (duration(seconds), what),
-                    None if estimate.is_some_and(|e| e.beyond && e.to_full == charging) => {
-                        ("Over 2 days".into(), what)
-                    }
+                    Some(seconds) => (
+                        duration(seconds),
+                        if charging {
+                            "until full"
+                        } else {
+                            "until empty"
+                        }
+                        .to_string(),
+                    ),
+                    None if estimate.is_some_and(|e| e.beyond && e.to_full == charging) => (
+                        "Over 2 days".into(),
+                        if charging {
+                            "until full"
+                        } else {
+                            "until empty"
+                        }
+                        .to_string(),
+                    ),
                     None if charging => ("Charging".into(), String::new()),
                     None => ("On battery".into(), String::new()),
                 }
@@ -317,15 +394,6 @@ impl Battery {
         let mut side = vec![ui::label(when)];
         if !what.is_empty() {
             side.push(ui::label(what).tone(Tone::Dim));
-        }
-        // Only ebb's simulated futures give a range worth reading.
-        if let Some(estimate) = estimate
-            && self.left().is_some()
-            && estimate.method == Method::Habits
-            && estimate.high - estimate.low >= 10 * 60
-        {
-            let range = format!("likely {}", span(estimate.low, estimate.high));
-            side.push(ui::label(range).tone(Tone::Dim));
         }
         side
     }
@@ -491,6 +559,15 @@ fn system_icon(name: &str) -> Icon {
         "[unexplained]" => Icon::Info,
         _ => Icon::Power,
     }
+}
+
+/// Local minutes since midnight.
+fn clock_now() -> u16 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64());
+    let local = ebb::localtime::local(now);
+    (local.hour * 60 + local.min) as u16
 }
 
 fn watts(watts: f64) -> String {
@@ -731,19 +808,6 @@ fn close(id: u32) -> Task<Message> {
         }
     })
     .discard()
-}
-
-/// `3 h 02 – 4 h 25`, or `40–55 min` under an hour.
-fn span(low: i64, high: i64) -> String {
-    let (low, high) = ((low + 30) / 60, (high + 30) / 60);
-    if high < 60 {
-        return format!("{low}–{high} min");
-    }
-    let part = |minutes: i64| match minutes / 60 {
-        0 => format!("{minutes} min"),
-        hours => format!("{hours} h {:02}", minutes % 60),
-    };
-    format!("{} – {}", part(low), part(high))
 }
 
 /// `2 h 05 min`, or `14 min` under an hour.
@@ -1014,9 +1078,6 @@ mod tests {
     fn formats_durations() {
         assert_eq!(duration(885), "15 min");
         assert_eq!(duration(7500), "2 h 05 min");
-        assert_eq!(span(2400, 3300), "40–55 min");
-        assert_eq!(span(10_920, 15_900), "3 h 02 – 4 h 25");
-        assert_eq!(span(2700, 4500), "45 min – 1 h 15");
     }
 
     fn learned(to_full: bool, median: i64, beyond: bool) -> Box<Forecast> {
@@ -1063,6 +1124,87 @@ mod tests {
         // An estimate the other way says nothing about this direction.
         widget.reading.forecast = Some(learned(true, 7200, true));
         assert_eq!(widget.readout(), ui::Readout::Span(60));
+    }
+
+    fn with_estimate(
+        mut battery: Battery,
+        to_full: bool,
+        median: i64,
+        low: i64,
+        high: i64,
+    ) -> Battery {
+        battery.reading.forecast = Some(Box::new(Forecast {
+            estimate: Some(learned::Estimate {
+                to_full,
+                median,
+                low,
+                high,
+                beyond: false,
+                method: Method::Habits,
+            }),
+            kernel: None,
+            activity: None,
+            asleep: None,
+            charger: None,
+            why: None,
+        }));
+        battery
+    }
+
+    #[test]
+    fn ahead_follows_ebbs_range() {
+        let battery = with_estimate(
+            battery(39.0, State::Discharging),
+            false,
+            93 * 60,
+            74 * 60,
+            118 * 60,
+        );
+        assert_eq!(
+            battery.ahead(),
+            Some(ui::Ahead {
+                to: 0.0,
+                median: 93,
+                low: 74,
+                high: 118
+            })
+        );
+    }
+
+    #[test]
+    fn ahead_heads_for_the_limit() {
+        let mut battery = with_estimate(
+            battery(40.0, State::Charging),
+            true,
+            52 * 60,
+            52 * 60,
+            52 * 60,
+        );
+        battery.reading.charge_limit = Some(80);
+        assert_eq!(battery.ahead().map(|a| a.to), Some(0.8));
+        assert_eq!(battery.ahead().map(|a| a.median), Some(52));
+        battery.reading.charge_limit = None;
+        assert_eq!(battery.ahead().map(|a| a.to), Some(1.0));
+    }
+
+    #[test]
+    fn ahead_without_ebb_is_the_kernels() {
+        let battery = timed(39.0, State::Discharging, 93 * 60, 0);
+        assert_eq!(
+            battery.ahead(),
+            Some(ui::Ahead {
+                to: 0.0,
+                median: 93,
+                low: 93,
+                high: 93
+            })
+        );
+    }
+
+    #[test]
+    fn no_fan_without_a_time() {
+        assert_eq!(timed(100.0, State::Full, 3600, 3600).ahead(), None);
+        assert_eq!(timed(80.0, State::NotCharging, 3600, 3600).ahead(), None);
     }
 
     #[test]
