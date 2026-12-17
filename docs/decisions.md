@@ -3312,9 +3312,12 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 
 **Not done here:**
 - **The stall itself.** It's still there, as latency on opening. The pictures could be taken smaller or ahead, and the surface could grow on the press, before the click opens anything.
-- **Glass.** With `theme = "glass"`, half the frames of a morph are shown 12.5 ms apart: Hyprland is late. hypr-eave copies, frosts and draws the glass over the whole surface, which is as tall as the screen while a popover is out. Next.
+- **Glass.** With `theme = "glass"`, half the frames of a morph are shown 12.5 ms apart: Hyprland is late. hypr-eave copies, frosts and draws the glass over the whole surface, which is as tall as the screen while a popover is out. Done in [D-139](#d-139-the-glass-works-only-around-the-islands).
 
 **Cost:** no new dependency: `rustix` (already in the tree) gets the `time` feature in layershellev, to read the monotonic clock presentation times are on. One `wp_presentation_feedback` per frame drawn.
+
+---
+
 ## D-139: The glass works only around the islands
 
 **Status:** accepted (2026-12-18). The user found glass morphs smooth on their own bar, together with `depth = 2` in their config. Amends [D-112](#d-112-glass-drawn-by-a-hyprland-plugin-that-eave-tells-whats-glass) and does part of D-119's item 3 in another way.
