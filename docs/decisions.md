@@ -3269,3 +3269,26 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 - **`eave doctor` alone:** it already warns, but only when someone runs it.
 
 **Why:** the header is the exact thing the hash is made of, it moves only when Hyprland's package does, and systemd already watches config.toml the same way.
+
+## D-137: A new size goes with the first frame drawn at it
+
+**Status:** proposed (2026-12-17), waiting for the user to try it. Amends [D-79](#d-79-fingers-landing-on-the-touchpad-stop-a-fling) (a third patch in `vendor/layershellev`) and [D-123](#d-123-hyprlands-layersin-animation-squeezes-the-bar-eave-doctor-warns), whose "cropping the old frame" alternative was after this gap.
+
+**Problem:** opening a popover or the dormer turned the islands solid black for a frame, glass gone, and closing one made the whole bar vanish, notch included, for one to five frames (up to ~40 ms). With `layersIn` off (D-123) it was still there, on GPU and in the glass theme, where the user noticed it.
+
+**Cause:** the surface resizes when something comes out of the bar and when it has all folded back (D-128). `Bar::fit` asks for the new height with `set_size`, which layershellev committed at once, before there was a buffer that size. A commit that carries layer state makes Hyprland lay the surface out at the size asked for (`arrangeLayersForMonitor` sets its geometry from `desiredSize`, and a recalc on the next frame does it again), and it draws whatever buffer it has into that box. So until the buffer of the new size came, a 98 px buffer was drawn into a 982 px box (growing) or a 1964 px one squeezed into 49 px (shrinking). Found by logging, from a tracing build of hypr-eave, the box and buffer of every frame Hyprland drew, and matching it to a screen recording: all eight glitches in it were such frames, four of each, and there were no others. Growing, the glass read its mask from the wrong rows and drew nothing, which left the dark islands under it; shrinking, the bar was squeezed to a few pixels.
+
+**Decision:** `set_size` in `vendor/layershellev` (marked `eave patch`) only remembers the size. The next time the surface may present, and once no frame is in flight, it sends `set_size` without a commit, takes the size as its own, and draws: the frame's commit carries the size and a buffer of that size together, so Hyprland's box and the buffer always agree. The configure that follows asks for the size the surface already has. A size the surface already has asks for nothing.
+- **Why wait for frames in flight.** With two frames in flight (D-128) and Vulkan, the driver commits a frame after it's presented, on a thread of its own. A frame drawn at the old size and committed after `set_size` was sent took the new size with it: the shrinking glitch came back for a frame. A frame's callback comes back only once it was committed, so with none outstanding the next commit is the new frame's. It costs at most a frame of delay, twice per popover.
+- **Measured:** five opens and closes of the clock's popover, on a test bar next to the old one, both logged from hypr-eave: 12 frames drawn at the wrong size on the old bar, none on the test bar. Every size change on it reached Hyprland with a buffer of that size.
+
+**What was tried first:** committing layer state twice, once with nothing in it, so Hyprland's box went back to the buffer's size. Hyprland lays the layers out again on the next frame, from the size asked for, so the glitches stayed, a little shorter. Dropped.
+
+**Alternatives:**
+- **Never resizing the surface:** turned down in D-123 and D-128: a full-height surface at rest, against the lightweight rule.
+- **Fixing it in hypr-eave:** it could draw eave's surface at its buffer's size, but only with the plugin loaded, and the shrinking glitch is Hyprland's drawing, in every theme.
+- **Fixing it in Hyprland:** it shouldn't draw a buffer into a box it hasn't been resized for. Worth reporting upstream.
+
+**Limits:** a bare commit from the bar between `set_size` and its frame's commit (the input region's, the keyboard's) would still carry the size early. They come from messages, not from drawing, so they don't land in that gap in practice; none did in the measurement.
+
+**Cost:** no dependency. At most a frame of delay on each resize, and one extra frame drawn when the configure comes.

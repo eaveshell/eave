@@ -475,6 +475,7 @@ impl<T> WindowStateUnitBuilder<T> {
                 request_flag: Default::default(),
                 present_available_state: Default::default(),
                 in_flight: 0,
+                resize: Default::default(),
             },
         }
     }
@@ -569,6 +570,8 @@ pub struct WindowStateUnit<T> {
     present_available_state: PresentAvailableState,
     /// eave patch: frames committed whose frame callback hasn't come back yet.
     in_flight: u8,
+    /// eave patch: a size asked for with `set_size`, sent with the next frame drawn at it.
+    resize: std::cell::Cell<Option<(u32, u32)>>,
 }
 
 impl<T> WindowStateUnit<T> {
@@ -709,11 +712,42 @@ impl<T> WindowStateUnit<T> {
     }
 
     /// set the layer size of current unit
+    ///
+    /// eave patch: not sent at once, but with the first frame drawn at the new size
+    /// ([`Self::take_resize`]). Committed on its own, before there's a buffer that size, it made
+    /// Hyprland lay the surface out at the new size and draw the old buffer into it, stretched or
+    /// squeezed, until one came: a frame or more with the bar gone, or its glass. A size it
+    /// already has, with none waiting, asks for nothing.
     pub fn set_size(&self, (width, height): (u32, u32)) {
-        if let Shell::LayerShell(layer_shell) = &self.shell {
-            layer_shell.set_size(width, height);
-            self.wl_surface.commit();
+        if let Shell::LayerShell(_) = &self.shell {
+            let same = (width == 0 || width == self.size.0) && (height == 0 || height == self.size.1);
+            if same && self.configured && self.resize.get().is_none() {
+                return;
+            }
+            self.resize.set(Some((width, height)));
         }
+    }
+
+    /// eave patch: takes the size asked for with `set_size`, if there is one and the layer surface
+    /// has been configured, and asks the compositor for it without committing: the frame about to
+    /// be drawn at it commits it. A width or height of 0 is stretched between anchors, so it keeps
+    /// what the compositor last gave; its configure corrects it if it lays the surface out
+    /// otherwise.
+    fn take_resize(&mut self) {
+        let Shell::LayerShell(layer_shell) = &self.shell else {
+            return;
+        };
+        if !self.configured {
+            return;
+        }
+        let Some((width, height)) = self.resize.take() else {
+            return;
+        };
+        layer_shell.set_size(width, height);
+        self.size = (
+            if width == 0 { self.size.0 } else { width },
+            if height == 0 { self.size.1 } else { height },
+        );
     }
 
     /// set current exclusive_zone
@@ -3065,11 +3099,22 @@ impl<T: 'static> WindowState<T> {
 
             for idx in 0..window_state.units.len() {
                 let unit = &mut window_state.units[idx];
-                let (width, height) = unit.size;
-                if width == 0 || height == 0 {
+                // eave patch: a size asked for waits for a frame to go with it, and for the frames
+                // in flight to be committed: the presenting driver may commit one after the
+                // size is sent, and Hyprland would draw that older buffer at the new size.
+                if unit.resize.get().is_some() && unit.configured {
+                    unit.request_refresh(RefreshRequest::NextFrame);
+                    if unit.in_flight > 0 {
+                        continue;
+                    }
+                }
+                if unit.size.0 == 0 || unit.size.1 == 0 {
                     continue;
                 }
                 if unit.take_present_slot() {
+                    // eave patch: sent now, the frame drawn below commits it with its buffer.
+                    unit.take_resize();
+                    let (width, height) = unit.size;
                     let unit_id = unit.id;
                     let is_created = unit.becreated;
                     let scale_float = unit.scale_float();
