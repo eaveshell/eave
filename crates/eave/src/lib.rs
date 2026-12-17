@@ -34,8 +34,8 @@ mod markdown;
 mod meter;
 mod notch;
 mod page;
-#[allow(dead_code)] // the host draws it in the next step
 mod pick;
+mod pick_view;
 mod pip;
 mod pour;
 mod press;

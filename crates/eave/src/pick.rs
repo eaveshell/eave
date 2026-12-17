@@ -81,6 +81,21 @@ pub enum Key {
     Other,
 }
 
+/// What happens to the picker, as `Message::Pick`.
+#[derive(Debug, Clone)]
+pub enum Event {
+    /// The output the bar is on, looked into: the picker can open over it.
+    Ready(Scene),
+    Key(Key),
+    /// The pointer, in output-local logical pixels.
+    Pressed(Point),
+    Moved(Point),
+    Released(Point),
+    /// The surface has shrunk back from the picker, or the picker couldn't open: the widget can
+    /// have its answer.
+    Gone,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
     Stay,
@@ -110,6 +125,10 @@ impl Picker {
             area: None,
             hovered: None,
         }
+    }
+
+    pub fn scene(&self) -> &Scene {
+        &self.scene
     }
 
     pub fn mode(&self) -> Mode {
