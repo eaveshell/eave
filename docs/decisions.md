@@ -3213,6 +3213,7 @@ Without a recording, nothing changes: the kernel's estimate, as in D-23, and a d
 **How it stays light:**
 - ebb has no events and no daemon, so the forecast runs on the battery thread's existing wakeups (uevents and the 30 s re-read). It's computed again every 5 minutes, or at once when the battery starts or stops charging. In between, the time left counts down by the clock.
 - A forecast costs ebb ~55 ms of CPU and a passing ~12 MB while it brings its models up to date from the recording. glibc would keep that memory for the battery thread, so `malloc_trim` hands it back after each forecast, and after the apps thread loads the power model. On non-glibc targets this is a no-op.
+- That holds only while the bar's ebb can read the models the collector saves. Up to ebb 0.2, a model saved in a newer format sent each forecast back over the whole recording: on 2026-12-17, with the collector built from a newer ebb than the bar's, that was 3.5 s and 1.1 GB every 5 minutes and at every start. From ebb 0.3, a model the bar can't read is left out (that part of the forecast falls back) and catching up reads the recording a page at a time. Keep the bar's ebb at the collector's version.
 
 **Alternatives:**
 - *`ebb --json` from the bar:* shelling out to a binary is ruled out (AGENTS.md), and it would cost a process start for each forecast.
