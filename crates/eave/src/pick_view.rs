@@ -8,19 +8,19 @@ use eave_api::erased::AnyMessage;
 use eave_api::pick::{Mode, Rect};
 use eave_api::ui::{self as ui};
 use iced::advanced::image::{self as image_renderer, FilterMethod};
-use iced::advanced::widget::{Tree, tree};
-use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
-use iced::widget::{container, image, opaque, pin, stack, text};
+use iced::advanced::widget::{Operation, Tree, tree};
+use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer};
+use iced::widget::{container, image, opaque, stack, text};
 use iced::{
-    Background, Border, Color, Element, Event, Length, Padding, Point, Rectangle, Size, Vector,
-    keyboard, window,
+    Background, Border, Color, Element, Event, Length, Point, Rectangle, Size, Vector, keyboard,
+    window,
 };
 
 use crate::apps::Icons;
-use crate::kit;
 use crate::pick::{self, Key, Picker};
 use crate::spring::{FADE, MAX_FRAME, Spring};
 use crate::theme::{self, Palette};
+use crate::{glass, kit};
 
 /// Where the picker is drawn: the surface's top left corner in the output, which the bezel's
 /// insets move in from its own (D-71), and how what the bar is on scales.
@@ -72,29 +72,19 @@ pub fn view<'a, M: 'a>(
     };
     let readout = picked
         .filter(|_| picker.mode() != Mode::Screen)
-        .map(|rect| readout(rect - place.origin, place.scale, scene.size, palette));
-    let toolbar = container(opaque(toolbar(picker, icons, palette, radius, on_event)))
-        .center_x(Length::Fill)
-        .align_bottom(Length::Fill)
-        .padding(Padding {
-            bottom: place.bottom + theme::PICK_TOOLBAR_LIFT,
-            ..Padding::ZERO
-        });
-    let mut layers = stack![Element::new(backdrop)];
-    if let Some(readout) = readout {
-        layers = layers.push(readout);
-    }
-    layers.push(toolbar).into()
+        .map(|rect| (readout(rect, place.scale, palette), rect - place.origin));
+    let chrome = Chrome {
+        toolbar: opaque(toolbar(picker, icons, palette, radius, on_event)),
+        readout,
+        bottom: place.bottom,
+    };
+    Element::new(Atop {
+        content: stack![Element::new(backdrop), Element::new(chrome)].into(),
+    })
 }
 
-/// How big what's picked is, in the screen's own pixels, just under its bottom left corner, or
-/// above it where there's no room below. `rect` is in the surface's coordinates.
-fn readout<'a, M: 'a>(
-    rect: Rectangle,
-    scale: f32,
-    screen: Size,
-    palette: &'static Palette,
-) -> Element<'a, M> {
+/// How big what's picked is, in the screen's own pixels, in a badge.
+fn readout<'a, M: 'a>(rect: Rectangle, scale: f32, palette: &'static Palette) -> Element<'a, M> {
     let physical = |logical: f32| (logical * scale).round() as u32;
     let label = text(format!(
         "{} × {}",
@@ -104,22 +94,38 @@ fn readout<'a, M: 'a>(
     .size(theme::SMALL_SIZE)
     .font(theme::STRONG_FONT)
     .color(palette.normal);
-    let gap = f32::from(theme::EDGE_GAP);
-    // About as tall as the label: room for it is all that's asked.
-    let tall = theme::SMALL_SIZE + 2.0 * gap;
-    let y = if rect.y + rect.height + gap + tall <= screen.height {
-        rect.y + rect.height + gap
-    } else {
-        (rect.y - gap - tall).max(gap)
-    };
-    let badge = container(label)
+    container(label)
         .padding(theme::KEYCAP_PADDING.map(|padding| padding + 2))
         .style(move |_| container::Style {
             background: Some(Background::Color(palette.island_bg)),
             border: Border::default().rounded(theme::BADGE_RADIUS),
             ..container::Style::default()
-        });
-    pin(badge).x(rect.x.max(gap)).y(y).into()
+        })
+        .into()
+}
+
+/// Where the readout goes for what's picked, `around`: just under its bottom left corner, or
+/// above it where there's no room below, or inside its top where there's none above either.
+/// Always on what shows of the screen, `room`, and clear of the toolbar.
+fn readout_at(around: Rectangle, badge: Size, room: Rectangle, toolbar: Rectangle) -> Point {
+    let gap = f32::from(theme::EDGE_GAP);
+    let x = around
+        .x
+        .min(room.x + room.width - gap - badge.width)
+        .max(room.x + gap);
+    let fits = |y: f32| {
+        y >= room.y + gap
+            && y + badge.height <= room.y + room.height - gap
+            && !Rectangle::new(Point::new(x, y), badge).intersects(&toolbar.expand(gap))
+    };
+    let below = around.y + around.height + gap;
+    let above = around.y - gap - badge.height;
+    let inside = around.y + gap;
+    let y = [below, above, inside]
+        .into_iter()
+        .find(|y| fits(*y))
+        .unwrap_or(room.y + gap);
+    Point::new(x, y)
 }
 
 /// The island at the bottom: the modes, the options, and their keys.
@@ -145,9 +151,9 @@ fn toolbar<'a, M: 'a>(
     let node = ui::row([
         ui::switcher(
             [
-                (named("Area", 'c'), key('c')),
+                (named("Area", 's'), key('s')),
                 (named("Window", 'w'), key('w')),
-                (named("Screen", 's'), key('s')),
+                (named("Screen", 'c'), key('c')),
             ],
             Some(current),
         ),
@@ -168,6 +174,170 @@ fn toolbar<'a, M: 'a>(
             ..container::Style::default()
         })
         .into()
+}
+
+/// The toolbar at the bottom, lifted off what the bezel hides, and the readout beside what's
+/// picked, kept clear of it: placed once both are measured.
+struct Chrome<'a, M> {
+    toolbar: Element<'a, M>,
+    /// The readout, and what's picked in the surface's coordinates.
+    readout: Option<(Element<'a, M>, Rectangle)>,
+    /// How far the bezel hides the bottom of the surface.
+    bottom: f32,
+}
+
+impl<'a, M> Chrome<'a, M> {
+    fn children(&self) -> impl Iterator<Item = &Element<'a, M>> {
+        std::iter::once(&self.toolbar).chain(self.readout.as_ref().map(|(badge, _)| badge))
+    }
+
+    fn children_mut(&mut self) -> impl Iterator<Item = &mut Element<'a, M>> {
+        std::iter::once(&mut self.toolbar).chain(self.readout.as_mut().map(|(badge, _)| badge))
+    }
+}
+
+impl<M> Widget<M, iced::Theme, iced::Renderer> for Chrome<'_, M> {
+    fn children(&self) -> Vec<Tree> {
+        self.children().map(Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&self.children().collect::<Vec<_>>());
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fill, Length::Fill)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let max = limits.max();
+        let loose = layout::Limits::new(Size::ZERO, max);
+        let room = Rectangle::new(
+            Point::ORIGIN,
+            Size::new(max.width, (max.height - self.bottom).max(0.0)),
+        );
+        let toolbar = self
+            .toolbar
+            .as_widget_mut()
+            .layout(&mut tree.children[0], renderer, &loose);
+        let size = toolbar.size();
+        let toolbar = toolbar.move_to(Point::new(
+            (room.width - size.width) / 2.0,
+            room.height - theme::PICK_TOOLBAR_LIFT - size.height,
+        ));
+        let mut children = vec![toolbar];
+        if let Some((badge, around)) = &mut self.readout {
+            let badge = badge
+                .as_widget_mut()
+                .layout(&mut tree.children[1], renderer, &loose);
+            let at = readout_at(*around, badge.size(), room, children[0].bounds());
+            children.push(badge.move_to(at));
+        }
+        layout::Node::with_children(max, children)
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, M>,
+        viewport: &Rectangle,
+    ) {
+        for ((child, tree), layout) in self
+            .children_mut()
+            .zip(&mut tree.children)
+            .zip(layout.children())
+        {
+            child.as_widget_mut().update(
+                tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut iced::Renderer,
+        theme: &iced::Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        for ((child, tree), layout) in self.children().zip(&tree.children).zip(layout.children()) {
+            child
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &iced::Renderer,
+    ) -> mouse::Interaction {
+        self.children()
+            .zip(&tree.children)
+            .zip(layout.children())
+            .map(|((child, tree), layout)| {
+                child
+                    .as_widget()
+                    .mouse_interaction(tree, layout, cursor, viewport, renderer)
+            })
+            .max()
+            .unwrap_or_default()
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        for ((child, tree), layout) in self
+            .children_mut()
+            .zip(&mut tree.children)
+            .zip(layout.children())
+        {
+            child
+                .as_widget_mut()
+                .operate(tree, layout, renderer, operation);
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &iced::Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, M, iced::Theme, iced::Renderer>> {
+        let children: Vec<_> = self
+            .children_mut()
+            .zip(&mut tree.children)
+            .zip(layout.children())
+            .filter_map(|((child, tree), layout)| {
+                child
+                    .as_widget_mut()
+                    .overlay(tree, layout, renderer, viewport, translation)
+            })
+            .collect();
+        (!children.is_empty()).then(|| overlay::Group::with_children(children).overlay())
+    }
 }
 
 /// The frozen frame and the veil, which take the pointer and the keyboard for the picker.
@@ -417,6 +587,192 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Backdrop<M> {
     }
 }
 
+/// The picker above everything else on the surface, popovers included: islands draw those in
+/// overlays, and a later overlay of the same level still gets events after them, so the picker
+/// is an overlay's own overlay, a level up. iced draws it last and hands it events first: what
+/// it takes, nothing under it sees, and nothing under it has the pointer.
+struct Atop<'a, M> {
+    content: Element<'a, M>,
+}
+
+impl<M> Widget<M, iced::Theme, iced::Renderer> for Atop<'_, M> {
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(std::slice::from_ref(&self.content));
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &iced::Renderer,
+        _limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::Node::new(Size::ZERO)
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        _renderer: &mut iced::Renderer,
+        _theme: &iced::Theme,
+        _style: &renderer::Style,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        _layout: Layout<'b>,
+        _renderer: &iced::Renderer,
+        _viewport: &Rectangle,
+        _translation: Vector,
+    ) -> Option<overlay::Element<'b, M, iced::Theme, iced::Renderer>> {
+        Some(overlay::Element::new(Box::new(Level {
+            content: &mut self.content,
+            tree: &mut tree.children[0],
+        })))
+    }
+}
+
+/// The level of the other overlays: nothing on it, just the picker a level up.
+struct Level<'b, 'a, M> {
+    content: &'b mut Element<'a, M>,
+    tree: &'b mut Tree,
+}
+
+impl<M> overlay::Overlay<M, iced::Theme, iced::Renderer> for Level<'_, '_, M> {
+    fn layout(&mut self, _renderer: &iced::Renderer, _bounds: Size) -> layout::Node {
+        layout::Node::new(Size::ZERO)
+    }
+
+    fn draw(
+        &self,
+        _renderer: &mut iced::Renderer,
+        _theme: &iced::Theme,
+        _style: &renderer::Style,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+    ) {
+    }
+
+    fn overlay<'c>(
+        &'c mut self,
+        _layout: Layout<'c>,
+        _renderer: &iced::Renderer,
+    ) -> Option<overlay::Element<'c, M, iced::Theme, iced::Renderer>> {
+        Some(overlay::Element::new(Box::new(Top {
+            content: &mut *self.content,
+            tree: &mut *self.tree,
+        })))
+    }
+}
+
+/// The picker itself, over the whole surface.
+struct Top<'c, 'a, M> {
+    content: &'c mut Element<'a, M>,
+    tree: &'c mut Tree,
+}
+
+impl<M> overlay::Overlay<M, iced::Theme, iced::Renderer> for Top<'_, '_, M> {
+    fn layout(&mut self, renderer: &iced::Renderer, bounds: Size) -> layout::Node {
+        self.content.as_widget_mut().layout(
+            self.tree,
+            renderer,
+            &layout::Limits::new(Size::ZERO, bounds),
+        )
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut iced::Renderer,
+        theme: &iced::Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        // Over the glass, not of it: the islands it covers aren't, and its own aren't either.
+        glass::frame::hushed(|| {
+            self.content.as_widget().draw(
+                self.tree,
+                renderer,
+                theme,
+                style,
+                layout,
+                cursor,
+                &layout.bounds(),
+            );
+        });
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, M>,
+    ) {
+        self.content.as_widget_mut().update(
+            self.tree,
+            event,
+            layout,
+            cursor,
+            renderer,
+            clipboard,
+            shell,
+            &layout.bounds(),
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+    ) -> mouse::Interaction {
+        self.content.as_widget().mouse_interaction(
+            self.tree,
+            layout,
+            cursor,
+            &layout.bounds(),
+            renderer,
+        )
+    }
+
+    fn operate(
+        &mut self,
+        layout: Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        self.content
+            .as_widget_mut()
+            .operate(self.tree, layout, renderer, operation);
+    }
+
+    fn overlay<'d>(
+        &'d mut self,
+        layout: Layout<'d>,
+        renderer: &iced::Renderer,
+    ) -> Option<overlay::Element<'d, M, iced::Theme, iced::Renderer>> {
+        let viewport = layout.bounds();
+        self.content
+            .as_widget_mut()
+            .overlay(self.tree, layout, renderer, &viewport, Vector::ZERO)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,5 +788,74 @@ mod tests {
         }
         let escape = keyboard::Key::Named(keyboard::key::Named::Escape);
         assert_eq!(key(&escape, Modifiers::empty()), Key::Escape);
+    }
+    #[test]
+    fn the_picker_takes_a_click_before_a_popover_under_it() {
+        use iced::widget::{Space, float, mouse_area};
+        use iced_runtime::user_interface::{Cache, UserInterface};
+
+        #[derive(Debug, Clone, PartialEq)]
+        enum Took {
+            Popover,
+            Picker,
+        }
+        let everywhere = || Space::new().width(Length::Fill).height(Length::Fill);
+        // Drawn in an overlay, as an island draws its popover, and earlier in the stack.
+        let popover = float(mouse_area(everywhere()).on_press(Took::Popover))
+            .translate(|_, _| Vector::new(0.0, 1.0));
+        let picker = Atop {
+            content: mouse_area(everywhere()).on_press(Took::Picker).into(),
+        };
+        let root: Element<'_, Took> = stack![popover, Element::new(picker)].into();
+        let mut renderer = crate::snapshot::made().expect("a headless renderer");
+        let mut ui = UserInterface::build(
+            root,
+            Size::new(200.0, 100.0),
+            Cache::default(),
+            &mut renderer,
+        );
+        let mut took = Vec::new();
+        ui.update(
+            &[Event::Mouse(mouse::Event::ButtonPressed(
+                mouse::Button::Left,
+            ))],
+            mouse::Cursor::Available(Point::new(100.0, 50.0)),
+            &mut renderer,
+            &mut iced::advanced::clipboard::Null,
+            &mut took,
+        );
+        assert_eq!(took, [Took::Picker]);
+    }
+
+    #[test]
+    fn the_readout_stays_on_screen_and_clear_of_the_toolbar() {
+        let rect = |x, y, w, h| Rectangle::new(Point::new(x, y), Size::new(w, h));
+        let gap = f32::from(theme::EDGE_GAP);
+        let badge = Size::new(80.0, 20.0);
+        // What shows of a 1000 × 600 surface, the bezel hiding its bottom 40.
+        let room = rect(0.0, 0.0, 1000.0, 560.0);
+        let toolbar = rect(350.0, 480.0, 300.0, 56.0);
+        let at = |around| readout_at(around, badge, room, toolbar);
+
+        // Under its bottom left corner.
+        assert_eq!(
+            at(rect(100.0, 100.0, 200.0, 100.0)),
+            Point::new(100.0, 200.0 + gap)
+        );
+        // Above it, when below is past what shows, even with room on the surface.
+        assert_eq!(
+            at(rect(100.0, 300.0, 200.0, 240.0)),
+            Point::new(100.0, 300.0 - gap - 20.0)
+        );
+        // Above it, when below is the toolbar.
+        assert_eq!(
+            at(rect(400.0, 300.0, 200.0, 160.0)),
+            Point::new(400.0, 300.0 - gap - 20.0)
+        );
+        // Inside its top, with no room either way.
+        assert_eq!(at(rect(100.0, 0.0, 200.0, 560.0)), Point::new(100.0, gap));
+        // Kept from running off the right, and the left.
+        assert_eq!(at(rect(980.0, 100.0, 20.0, 20.0)).x, 1000.0 - gap - 80.0);
+        assert_eq!(at(rect(0.0, 100.0, 20.0, 20.0)).x, gap);
     }
 }

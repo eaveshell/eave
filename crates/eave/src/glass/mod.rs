@@ -35,6 +35,8 @@ pub struct Present {
     /// Whether this is the first bar's frame: the one with glass. Records are gathered for every
     /// bar's frame alike, and the others' are dropped, so they can't land on its glass.
     primary: bool,
+    /// Whether the picker covers the islands (D-138): none of them is glass then.
+    covered: bool,
 }
 
 impl Present {
@@ -43,12 +45,14 @@ impl Present {
         solid: Vec<Rectangle>,
         bezel: Vec<Rectangle>,
         primary: bool,
+        covered: bool,
     ) -> Self {
         Self {
             look,
             solid,
             bezel,
             primary,
+            covered,
         }
     }
 }
@@ -92,6 +96,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Present {
             solid: &self.solid,
             bezel: &self.bezel,
             primary: self.primary,
+            covered: self.covered,
         })))
     }
 }
@@ -101,6 +106,7 @@ struct Sender<'a> {
     solid: &'a [Rectangle],
     bezel: &'a [Rectangle],
     primary: bool,
+    covered: bool,
 }
 
 impl<M> overlay::Overlay<M, iced::Theme, iced::Renderer> for Sender<'_> {
@@ -116,6 +122,11 @@ impl<M> overlay::Overlay<M, iced::Theme, iced::Renderer> for Sender<'_> {
         _layout: Layout<'_>,
         _cursor: mouse::Cursor,
     ) {
+        if self.covered {
+            frame::take();
+            frame::take_reliefs();
+            frame::take_pictures();
+        }
         for rect in self.solid {
             frame::opaque(*rect);
         }

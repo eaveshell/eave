@@ -177,9 +177,9 @@ impl Picker {
                 Mode::Window => {}
             },
             Key::Char(c) => match c.to_ascii_lowercase() {
-                's' => self.switch(Mode::Screen),
+                's' => self.switch(Mode::Area),
                 'w' => self.switch(Mode::Window),
-                'c' => self.switch(Mode::Area),
+                'c' => self.switch(Mode::Screen),
                 'v' => self.video = !self.video,
                 'p' => self.pointer = !self.pointer,
                 _ => {}
@@ -454,9 +454,9 @@ mod tests {
         assert_eq!(p.key(Key::Char('w')), Outcome::Stay);
         assert_eq!(p.mode(), Mode::Window);
         assert_eq!(p.selection(), None);
-        p.key(Key::Char('s'));
-        assert_eq!(p.mode(), Mode::Screen);
         p.key(Key::Char('c'));
+        assert_eq!(p.mode(), Mode::Screen);
+        p.key(Key::Char('s'));
         assert_eq!(p.mode(), Mode::Area);
 
         p.key(Key::Char('v'));

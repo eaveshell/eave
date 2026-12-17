@@ -40,13 +40,16 @@ pub struct Client {
     pub at: [i32; 2],
     /// Width and height, in logical pixels.
     pub size: [i32; 2],
+    /// Floating rather than tiled.
     pub floating: bool,
     /// False while the window is not yet (or no longer) shown.
     pub mapped: bool,
-    /// Hidden, like in a collapsed group or a closing animation.
+    /// Not shown though mapped: a window behind another in a collapsed group, or on a special
+    /// workspace that isn't shown.
     pub hidden: bool,
-    /// The id of the monitor it is on.
+    /// The [`Monitor::id`] of the monitor it is on.
     pub monitor: i64,
+    /// Pinned: floating, and shown on every workspace of its monitor.
     pub pinned: bool,
 }
 
@@ -112,6 +115,7 @@ pub struct Monitor {
     /// 0 is upright; the rest rotate or flip it, like `wl_output`'s.
     pub transform: u32,
     pub focused: bool,
+    /// Hyprland's number for it, which [`Client::monitor`] refers to.
     pub id: i64,
     /// The top-left corner, in layout coordinates: logical pixels across all monitors.
     pub x: i32,

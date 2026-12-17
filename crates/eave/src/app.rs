@@ -3032,9 +3032,16 @@ pub fn view(bar: &Bar, window: window::Id) -> Element<'_, Message> {
         .map(|rect| rect.expand(style::GLASS_BEZEL_MARGIN))
         .collect();
     let look = (bar.config.theme == config::Theme::Glass).then_some(bar.config.glass);
-    let present = glass::Present::new(look, solid, rests, bar.toast_window() == Some(window));
-    // Over everything, while it's there (D-138).
-    let picker = match bar.picker_rect(window).and(bar.picking.as_ref()) {
+    let picker = bar.picker_rect(window).and(bar.picking.as_ref());
+    let present = glass::Present::new(
+        look,
+        solid,
+        rests,
+        bar.toast_window() == Some(window),
+        picker.is_some(),
+    );
+    // Over everything, popovers included, while it's there (D-138).
+    let picker = match picker {
         Some(picking) => {
             let [top, _, bottom, left] = bar.screen.inset;
             let place = pick_view::Place {
@@ -3629,14 +3636,8 @@ pub fn subscription(bar: &Bar) -> Subscription<Message> {
     if bar.is_open() && !bar.pointer_inside {
         subscriptions.push(iced::event::listen_with(pointer_moved));
     }
-    // The picker has ended: a frame drawn without it says it's off the screen (D-137).
-    if bar
-        .picking
-        .as_ref()
-        .is_some_and(|picking| picking.answer.is_some())
-    {
-        subscriptions.push(iced::event::listen_with(drawn));
-    }
+    // The picker has ended: what says it's off the screen, so its answer can go.
+    subscriptions.extend(picker_gone(bar));
     // Always: the dormer's keybind comes this way, and what may change whether a window covers
     // the screen. Every other event stops in the filter.
     subscriptions.push(Subscription::run(hyprland_events).filter_map(hyprland));
@@ -3651,6 +3652,22 @@ pub fn subscription(bar: &Bar) -> Subscription<Message> {
         subscriptions.push(iced::time::every(Duration::from_secs(60)).map(|_| Message::Minute));
     }
     Subscription::batch(subscriptions)
+}
+
+/// Once the picker has ended, what says it's off the screen (D-137): the bar's surface resized,
+/// or, when something keeps it tall, the next frame drawn on it.
+fn picker_gone(bar: &Bar) -> Option<Subscription<Message>> {
+    let picking = bar
+        .picking
+        .as_ref()
+        .filter(|picking| picking.answer.is_some())?;
+    Some(if picking.shrinks {
+        iced::event::listen_with(drawn)
+    } else {
+        // `listen_with` drops every `RedrawRequested` before `drawn` sees it: only `listen_raw`
+        // passes them on. It's on just until the next frame on the bar's surface.
+        iced::event::listen_raw(drawn)
+    })
 }
 
 /// A frame drawn on `window`: iced says it's been resized in the refresh that draws the first
@@ -5663,6 +5680,10 @@ mod tests {
         fn item(&self) -> eave_api::ui::Item<Heard> {
             eave_api::ui::Item::new(label("picking"))
         }
+
+        fn popover(&self) -> Option<eave_api::ui::Panel<Heard>> {
+            Some(eave_api::ui::Panel::new(label("panel")))
+        }
     }
 
     /// A bar with a `Picks` (0) on the left and a `Dummy` (1) on the right, on a surface.
@@ -5762,7 +5783,13 @@ mod tests {
         picking(&mut bar, drawn(window, false));
         picking(&mut bar, drawn(window::Id::unique(), true));
         assert!(answers().is_empty());
-        picking(&mut bar, drawn(window, true));
+        // A frame still at the old size isn't even listened for.
+        let redrawn = window::Event::RedrawRequested(Instant::now());
+        assert!(through_the_filter(&bar, window, redrawn).is_empty());
+        let resized = window::Event::Resized(Size::new(1000.0, 40.0));
+        for message in through_the_filter(&bar, window, resized) {
+            let _ = update(&mut bar, message);
+        }
         assert!(bar.picking.is_none());
         assert_eq!(answers(), [None]);
         assert_eq!(bar.keyboard, None);
@@ -5910,15 +5937,37 @@ mod tests {
             },
         );
         assert!(answers().is_empty(), "another surface's frame says nothing");
-        picking(
-            &mut bar,
-            pick::Event::Drawn {
-                window,
-                resized: false,
-            },
-        );
+        // As iced hands it over: a redraw, not a resize.
+        let redrawn = window::Event::RedrawRequested(Instant::now());
+        for message in through_the_filter(&bar, window, redrawn) {
+            let _ = update(&mut bar, message);
+        }
         assert_eq!(answers(), [None]);
         assert!(bar.picking.is_none());
+    }
+
+    /// What the subscription that waits for the picker to be gone makes of `event` on `window`,
+    /// through iced's own filter.
+    fn through_the_filter(bar: &Bar, window: window::Id, event: window::Event) -> Vec<Message> {
+        use iced::advanced::subscription::{self, into_recipes};
+        use iced::futures::{StreamExt, stream};
+        let Some(gone) = picker_gone(bar) else {
+            return Vec::new();
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        into_recipes(gone)
+            .into_iter()
+            .flat_map(|recipe| {
+                let input = stream::iter([subscription::Event::Interaction {
+                    window,
+                    event: Event::Window(event.clone()),
+                    status: iced::event::Status::Ignored,
+                }]);
+                runtime.block_on(recipe.stream(input.boxed()).collect::<Vec<_>>())
+            })
+            .collect()
     }
 
     #[test]
@@ -5961,7 +6010,13 @@ mod tests {
         picking(&mut bar, pick::Event::Ready(scene()));
         dormer(&mut bar, dormer::Event::Opened(200.0, 1000.0, false));
         assert!(bar.dormer.is_none());
-        assert!(bar.open_popover(0).is_empty() && bar.popovers.is_empty());
+        let _ = bar.open_popover(0);
+        assert!(bar.popovers.is_empty());
+        // Once it's gone, the popover opens.
+        picking(&mut bar, pick::Event::Key(pick::Key::Escape));
+        picking(&mut bar, pick::Event::Gone);
+        let _ = bar.open_popover(0);
+        assert!(!bar.popovers.is_empty());
 
         // Nor a dialog, asked for by a widget.
         let (mut bar, _) = talking_bar();
