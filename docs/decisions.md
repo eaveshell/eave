@@ -3316,7 +3316,11 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 
 **Width.** The old icon was 24 px (`BATTERY_ICON_WIDTH`). The capsule is as wide as its text plus `CAPSULE_PAD` at each end: 31 px for `42m`, 35 px for `1h33`, 29 px for `12h`, 31 px for `39%`, 37 px for `100%`. Since the item is an alternate with the percentage on hover, it keeps room for the wider of the two, so it's 7 to 13 px wider than the icon, and a 16 px bolt more while charging. D-134 kept the time out of the bar because the icon with the time beside it grew too wide, about twice the icon. Inside the capsule the time takes the icon's place instead of sitting beside it, so it costs a few pixels, not a second item, and those few pixels now say how long you have.
 
-**Cost:** no dependency. The capsule caches its still drawing like the old icon, so nothing draws at rest. While charging, the ripple redraws the capsule at 30 fps like the old icon (D-37); its text is drawn as a path only while a gulp swells it or its island squishes it, the shaped paragraphs otherwise. Measurements: pending (the disk had too little space for a release build).
+**Cost:** no dependency. The capsule caches its still drawing like the old icon, so nothing draws at rest. While charging, the ripple redraws the capsule at 30 fps like the old icon (D-37); its text is drawn as a path only while a gulp swells it or its island squishes it, the shaped paragraphs otherwise. Measured on Asahi (aarch64, release, both renderers built in, run on tiny-skia), clock + battery with ebb recording, against c610158 (before this branch), alternating runs in one session, each after a 10 s warm-up:
+- Binary: 24,292,064 → 24,357,600 bytes (+64 KiB, with D-139's chart).
+- RSS: ~22.6 → ~22.9 MB, and ~20.0 → ~20.4 MB in a later pair: +0.3 MB.
+- CPU while charging: 196, 216 and 407 ticks (60, 60, 120 s) before, 279, 262 and 585 after: ~3.4 % → ~4.6 % of a core, about 1.2 points more for as long as it charges. The capsule pours over a wider shape than the icon and writes its text in two clipped layers each frame. Not looked into yet.
+- Idle CPU on battery: not measured, the machine was charging throughout. The capsule caches its still drawing, so at rest it draws nothing, as the icon did.
 
 ## D-139: The battery popover shows the charge over time
 
@@ -3334,4 +3338,4 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 
 **Alternatives:** keeping the meter with the range written out (D-134), which leaves the range as two durations to compare and says nothing about when the battery runs out. The design is panel B of D-138's mockups.
 
-**Cost:** no dependency. Nothing draws at rest; the scrub costs frames only while the hand is on the chart and for the fade after. Measurements: pending (the disk had too little space for a release build).
+**Cost:** no dependency. Nothing draws at rest; the scrub costs frames only while the hand is on the chart and for the fade after. Measured with D-138, in the same build: span, capsule and forecast together add 64 KiB of binary (24,292,064 → 24,357,600 bytes), and the bar's RSS with the popover closed grows ~0.3 MB. The popover open and scrubbing wasn't measured: it needs a hand on it.
