@@ -245,6 +245,10 @@ pub enum Kind<M> {
         unit: String,
         tone: Option<Tone>,
     },
+    Span {
+        minutes: u32,
+        tone: Option<Tone>,
+    },
     Alternate {
         options: Vec<Node<M>>,
         current: usize,
@@ -481,6 +485,15 @@ pub fn counter<M>(value: i64, range: RangeInclusive<i64>, unit: impl Into<String
         value,
         range,
         unit: unit.into(),
+        tone: None,
+    })
+}
+
+/// A stretch of time, as the host writes one: digits with smaller, lighter units and never a
+/// colon, so it doesn't read as a clock: `1h33`, `42m`, `12h`.
+pub fn span<M>(minutes: u32) -> Node<M> {
+    Node(Kind::Span {
+        minutes,
         tone: None,
     })
 }
@@ -1038,6 +1051,7 @@ impl<M> Node<M> {
             | Kind::Image { tone, .. }
             | Kind::Sprite { tone, .. }
             | Kind::Counter { tone, .. }
+            | Kind::Span { tone, .. }
             | Kind::Meter { tone, .. }
             | Kind::TextInput { tone, .. }
             | Kind::Markdown { tone, .. }
@@ -1160,6 +1174,7 @@ impl<M> Node<M> {
                 unit,
                 tone,
             },
+            Kind::Span { minutes, tone } => Kind::Span { minutes, tone },
             Kind::Alternate {
                 options,
                 current,
@@ -1430,6 +1445,7 @@ impl<M> Node<M> {
             | Kind::Image { .. }
             | Kind::Sprite { .. }
             | Kind::Counter { .. }
+            | Kind::Span { .. }
             | Kind::Separator
             | Kind::Empty
             | Kind::Fill

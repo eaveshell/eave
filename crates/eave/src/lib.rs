@@ -41,6 +41,7 @@ mod shortcut;
 mod slider;
 mod slot;
 mod snapshot;
+mod span;
 mod spring;
 mod sprite;
 mod squircle;

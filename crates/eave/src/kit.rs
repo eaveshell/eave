@@ -39,6 +39,7 @@ use crate::press::{Press, on_glass};
 use crate::shortcut;
 use crate::slider::Slider;
 use crate::slot::Slot;
+use crate::span::Span;
 use crate::sprite::Sprite;
 use crate::steps::Steps;
 use crate::switcher::Switcher;
@@ -890,6 +891,7 @@ pub fn fingerprint<M>(node: &Node<M>, hasher: &mut impl Hasher) {
         Kind::AppIcon { app_id, .. } => app_id.hash(hasher),
         Kind::Cover { url, .. } => url.hash(hasher),
         Kind::Counter { value, unit, .. } => (value, unit).hash(hasher),
+        Kind::Span { minutes, .. } => minutes.hash(hasher),
         Kind::Keys { shortcut, .. } => shortcut::labels(shortcut).hash(hasher),
         Kind::Counted { content, count } => {
             count.hash(hasher);
@@ -1036,6 +1038,7 @@ pub fn wanted<M: 'static>(node: Node<M>, out: &mut Wanted) {
         | Kind::Heading { .. }
         | Kind::Icon { .. }
         | Kind::Counter { .. }
+        | Kind::Span { .. }
         | Kind::Separator
         | Kind::Empty
         | Kind::Fill
@@ -1239,6 +1242,22 @@ fn render<'a>(node: Node<AnyMessage>, ctx: Ctx, icons: &Icons) -> Element<'a, An
             match ctx.text {
                 Text::Body => counter.into(),
                 _ => counter.text(ctx.size(), ctx.font()).into(),
+            }
+        }
+        Kind::Span { minutes, tone } => {
+            // The units are the same ink, dimmer: the palette's dim, or the set color faded.
+            let color = ctx.color(tone);
+            let unit = match ctx.color {
+                Some(set) => Color {
+                    a: set.a * theme::SPAN_UNIT_FADE,
+                    ..set
+                },
+                None => ctx.palette.tone(Tone::Dim),
+            };
+            let span = Span::new(minutes, color, unit);
+            match ctx.text {
+                Text::Body => span.into(),
+                _ => span.text(ctx.size(), ctx.font()).into(),
             }
         }
         Kind::Alternate {

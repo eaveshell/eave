@@ -478,6 +478,10 @@ pub const ALTERNATE_SLIDE_Y: f32 = 4.0;
 pub const HOVER_REST: Duration = Duration::from_millis(200);
 /// How long a counter takes to count to a new number, through every one in between.
 pub const COUNTER_COUNT: Duration = Duration::from_millis(320);
+/// A stretch of time's unit (`h`, `m`) against its digits: its size, and, in a color that was set
+/// rather than a tone, how much of its opacity it keeps.
+pub const SPAN_UNIT_SCALE: f32 = 0.76;
+pub const SPAN_UNIT_FADE: f32 = 0.6;
 /// While charging, the battery gulps like a bottle being poured: a few gulps, then a long rest
 /// with no frames at all. One gulp, and the time from one burst of gulps to the next.
 pub const BATTERY_GULP: Duration = Duration::from_millis(380);
