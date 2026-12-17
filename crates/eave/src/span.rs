@@ -14,7 +14,7 @@ type Paragraph = <iced::Renderer as text::Renderer>::Paragraph;
 
 /// Where the baseline sits in a line of text, as a share of its size: what lets a smaller unit
 /// share the baseline of the bigger digits before it.
-const BASELINE: f32 = 0.95;
+pub(crate) const BASELINE: f32 = 0.95;
 
 /// How `minutes` is written, in pieces: `(text, is_unit)`. Under an hour it's minutes (`42m`), up
 /// to ten hours it's hours and two-digit minutes (`1h33`), and from ten hours on it's hours alone

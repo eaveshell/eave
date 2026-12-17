@@ -6,6 +6,7 @@ mod apps;
 mod bezel;
 mod body;
 mod calibrate;
+mod capsule;
 mod clip;
 mod code;
 mod config;

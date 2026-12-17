@@ -482,6 +482,13 @@ pub const COUNTER_COUNT: Duration = Duration::from_millis(320);
 /// rather than a tone, how much of its opacity it keeps.
 pub const SPAN_UNIT_SCALE: f32 = 0.76;
 pub const SPAN_UNIT_FADE: f32 = 0.6;
+/// The charge capsule ([`eave_api::ui::capsule`]): its height (its corners are half of it), its
+/// digits' size, the room from its text to each end, and how much of its ink's opacity a unit
+/// (`h`, `m`, `%`) keeps, on the fill or off it.
+pub const CAPSULE_HEIGHT: f32 = 14.0;
+pub const CAPSULE_TEXT: f32 = 10.5;
+pub const CAPSULE_PAD: f32 = 5.5;
+pub const CAPSULE_UNIT_ALPHA: f32 = 0.6;
 /// While charging, the battery gulps like a bottle being poured: a few gulps, then a long rest
 /// with no frames at all. One gulp, and the time from one burst of gulps to the next.
 pub const BATTERY_GULP: Duration = Duration::from_millis(380);

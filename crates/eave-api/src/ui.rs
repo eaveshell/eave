@@ -93,6 +93,15 @@ pub enum Icon {
     LogOut,
 }
 
+/// What a [`capsule`] shows inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Readout {
+    /// A percentage, 0 to 100: `39%`.
+    Percent(u8),
+    /// A stretch of time in minutes, written like a [`span`]: `1h33`, `42m`.
+    Span(u32),
+}
+
 /// Where a [`step`] of a [`timeline`] stands. The host draws it as the step's mark on the line.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Mark {
@@ -247,6 +256,12 @@ pub enum Kind<M> {
     },
     Span {
         minutes: u32,
+        tone: Option<Tone>,
+    },
+    Capsule {
+        fraction: f32,
+        readout: Readout,
+        charging: bool,
         tone: Option<Tone>,
     },
     Alternate {
@@ -494,6 +509,18 @@ pub fn counter<M>(value: i64, range: RangeInclusive<i64>, unit: impl Into<String
 pub fn span<M>(minutes: u32) -> Node<M> {
     Node(Kind::Span {
         minutes,
+        tone: None,
+    })
+}
+
+/// A capsule with no outline, filled to `fraction` (0.0 to 1.0) in its tone, with `readout`
+/// inside; the text is dark where the fill is under it and light where it isn't.
+/// [`.charging(true)`](Node::charging) ripples its edge and gulps, with a bolt after it.
+pub fn capsule<M>(fraction: f32, readout: Readout) -> Node<M> {
+    Node(Kind::Capsule {
+        fraction,
+        readout,
+        charging: false,
         tone: None,
     })
 }
@@ -1042,6 +1069,14 @@ impl<M> Node<M> {
         self
     }
 
+    /// For a [`capsule`]: whether it's charging. Other nodes ignore it.
+    pub fn charging(mut self, on: bool) -> Self {
+        if let Kind::Capsule { charging, .. } = &mut self.0 {
+            *charging = on;
+        }
+        self
+    }
+
     fn set_tone(&mut self, new: Tone) {
         match &mut self.0 {
             Kind::Label { tone, .. }
@@ -1052,6 +1087,7 @@ impl<M> Node<M> {
             | Kind::Sprite { tone, .. }
             | Kind::Counter { tone, .. }
             | Kind::Span { tone, .. }
+            | Kind::Capsule { tone, .. }
             | Kind::Meter { tone, .. }
             | Kind::TextInput { tone, .. }
             | Kind::Markdown { tone, .. }
@@ -1175,6 +1211,17 @@ impl<M> Node<M> {
                 tone,
             },
             Kind::Span { minutes, tone } => Kind::Span { minutes, tone },
+            Kind::Capsule {
+                fraction,
+                readout,
+                charging,
+                tone,
+            } => Kind::Capsule {
+                fraction,
+                readout,
+                charging,
+                tone,
+            },
             Kind::Alternate {
                 options,
                 current,
@@ -1446,6 +1493,7 @@ impl<M> Node<M> {
             | Kind::Sprite { .. }
             | Kind::Counter { .. }
             | Kind::Span { .. }
+            | Kind::Capsule { .. }
             | Kind::Separator
             | Kind::Empty
             | Kind::Fill

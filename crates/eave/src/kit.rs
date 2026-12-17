@@ -10,7 +10,8 @@ use std::time::SystemTime;
 
 use eave_api::erased::AnyMessage;
 use eave_api::ui::{
-    ChoiceParts, ChoicesParts, Kind, Mark, Node, NoticeParts, ReplyParts, Shortcut, Tone, Urgency,
+    ChoiceParts, ChoicesParts, Kind, Mark, Node, NoticeParts, Readout, ReplyParts, Shortcut, Tone,
+    Urgency,
 };
 use iced::widget::scrollable::{self, Scrollbar};
 use iced::widget::{
@@ -20,6 +21,7 @@ use iced::{Background, Border, Color, Element, Font, Length, Padding, Size, Them
 
 use crate::alternate::Alternate;
 use crate::apps::{FileKey, Icons, Wanted};
+use crate::capsule::Capsule;
 use crate::clip::{Clip, Fold};
 use crate::code;
 use crate::countdown::Countdown;
@@ -892,6 +894,10 @@ pub fn fingerprint<M>(node: &Node<M>, hasher: &mut impl Hasher) {
         Kind::Cover { url, .. } => url.hash(hasher),
         Kind::Counter { value, unit, .. } => (value, unit).hash(hasher),
         Kind::Span { minutes, .. } => minutes.hash(hasher),
+        Kind::Capsule { readout, .. } => match readout {
+            Readout::Percent(percent) => (0u8, u32::from(*percent)).hash(hasher),
+            Readout::Span(minutes) => (1u8, *minutes).hash(hasher),
+        },
         Kind::Keys { shortcut, .. } => shortcut::labels(shortcut).hash(hasher),
         Kind::Counted { content, count } => {
             count.hash(hasher);
@@ -1039,6 +1045,7 @@ pub fn wanted<M: 'static>(node: Node<M>, out: &mut Wanted) {
         | Kind::Icon { .. }
         | Kind::Counter { .. }
         | Kind::Span { .. }
+        | Kind::Capsule { .. }
         | Kind::Separator
         | Kind::Empty
         | Kind::Fill
@@ -1258,6 +1265,25 @@ fn render<'a>(node: Node<AnyMessage>, ctx: Ctx, icons: &Icons) -> Element<'a, An
             match ctx.text {
                 Text::Body => span.into(),
                 _ => span.text(ctx.size(), ctx.font()).into(),
+            }
+        }
+        Kind::Capsule {
+            fraction,
+            readout,
+            charging,
+            tone,
+        } => {
+            // The fill in its tone, the track and the text off the fill in the ink around it.
+            let fill = ctx.color(tone);
+            let capsule = Capsule::new(fraction, readout, charging, fill, ctx.color(None));
+            if charging {
+                // A bolt after it, like the battery icon's text after it.
+                row![capsule, icon::view(eave_api::ui::Icon::Bolt, fill)]
+                    .spacing(theme::SPACING)
+                    .align_y(alignment::Vertical::Center)
+                    .into()
+            } else {
+                capsule.into()
             }
         }
         Kind::Alternate {
