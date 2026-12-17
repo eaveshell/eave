@@ -3293,3 +3293,25 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 **Limits:** a bare commit from the bar between `set_size` and its frame's commit (the input region's, the keyboard's) would still carry the size early. They come from messages, not from drawing, so they don't land in that gap in practice; none did in the measurement.
 
 **Cost:** no dependency. At most a frame of delay on each resize, and one extra frame drawn when the configure comes.
+
+## D-138: The battery says the time left
+
+**Status:** proposed (2026-12-18), waiting for the user to try it. Builds on [D-134](#d-134-battery-estimates-learned-by-ebb), which made the time left worth showing.
+
+**Problem:** the bar's battery was an icon, with the percentage only on hover. The percentage is what the machine knows; what you act on is how long you have. Since ebb (D-134) the time is a number worth trusting, and it was two clicks away, in the popover.
+
+**Decision:** the item is a capsule with no outline, its fill the charge, with the time left inside (`ui::capsule`, `Readout::Span`).
+- **Time over percent.** "1h33" says whether to look for a charger; "42%" makes you do the sum.
+- **Units, no colon.** Digits bold, `h` and `m` smaller and lighter: `1h33`, `42m`, `12h` (10 h and over: hours only). A colon would read as the clock beside it.
+- **A capsule, without an outline.** The shape says battery without an icon, and the text splits at the fill's edge, dark on the fill and light on the rest, so 1 % is still readable. The dark ink is the island's background, so the light scheme and glass mirror it.
+- **Charging.** The fill is `Tone::Good`, its edge ripples and gulps as the old icon did, a bolt sits after it, and the time counts to the charge limit (or full).
+- **Falls back to the percentage** (`39%`) when there is no time to give: full, held at the limit, unknown state, an estimate of 0 minutes, or beyond ebb's horizon. Hovering shows the percentage.
+
+**Alternatives** (mockups A to F; D is this):
+- **A, ink split, percentage inside:** the same capsule, but the percentage says what the machine knows, not what you do about it.
+- **B, a small capsule with the percentage beside it:** two things side by side, wider, and the fill too small to read at a glance.
+- **C, digits that fill up, no capsule:** nothing says battery, so it reads as a number among numbers.
+- **E, a tiny capsule with "1h 33m" beside it:** wider again, and the space inside the shape unused.
+- **F, a ring that empties, with the time:** a ring is the shape of a timer or a progress, not a battery, and it crowds the 30 px island.
+
+**Cost:** no dependency. The capsule caches its still drawing like the old icon, so nothing draws at rest. Measurements: pending (the disk had too little space for a release build).

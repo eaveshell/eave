@@ -1,5 +1,6 @@
-//! Battery level, as a battery icon filled to the charge: green while charging, red when nearly
-//! empty. Hovering it shows the percentage instead, gulping while it charges.
+//! Battery level, as a capsule filled to the charge with the time left inside: green while
+//! charging, red when nearly empty. With no time to give it says the percentage, and hovering
+//! shows the percentage too.
 //! Read from the kernel's `/sys/class/power_supply`, with every system battery combined into one.
 //! Hidden when there's no battery (a desktop).
 //!
@@ -214,18 +215,14 @@ impl Widget for Battery {
         if !self.reading.present {
             return Item::hidden();
         }
-        let percent = self.percent();
-        let icon = ui::icon(Icon::Battery {
-            charge: f32::from(percent) / 100.0,
-            charging: self.charging(),
-        });
-        let label = ui::label(format!("{percent}%"));
-        let label = if self.charging() {
-            ui::gulp(label)
-        } else {
-            label
+        let fraction = f32::from(self.percent()) / 100.0;
+        let capsule = |readout| {
+            ui::capsule(fraction, readout)
+                .charging(self.charging())
+                .tone(self.tone())
         };
-        Item::new(ui::hover(icon, label).tone(self.tone()))
+        let percent = ui::Readout::Percent(self.percent());
+        Item::new(ui::hover(capsule(self.readout()), capsule(percent)))
     }
 
     fn popover(&self) -> Option<Panel<Message>> {
@@ -672,6 +669,17 @@ impl Battery {
         learned.or((kernel > 0).then_some(kernel))
     }
 
+    /// What the capsule says: the time left in minutes, or the percentage when there's no time
+    /// to give.
+    fn readout(&self) -> ui::Readout {
+        match self.left() {
+            Some(seconds) if (seconds + 30) / 60 > 0 => {
+                ui::Readout::Span(((seconds + 30) / 60) as u32)
+            }
+            _ => ui::Readout::Percent(self.percent()),
+        }
+    }
+
     fn charging(&self) -> bool {
         self.reading.state == State::Charging
     }
@@ -764,37 +772,82 @@ mod tests {
         assert_eq!(battery(8.0, State::NotCharging).tone(), Tone::Normal);
     }
 
-    #[test]
-    fn shows_the_percentage_on_hover() {
-        let content = battery(42.0, State::Discharging)
-            .item()
-            .into_parts()
-            .content;
+    fn timed(percentage: f64, state: State, to_empty: i64, to_full: i64) -> Battery {
+        let (mut battery, _) = Battery::new(Config::default());
+        battery.update(Message::Read(Reading {
+            present: true,
+            percentage,
+            state,
+            time_to_empty: to_empty,
+            time_to_full: to_full,
+            ..Reading::default()
+        }));
+        battery
+    }
+
+    /// The item's two options: the bar's capsule and the one shown on hover.
+    fn options(battery: &Battery) -> Vec<ui::Kind<Message>> {
+        let content = battery.item().into_parts().content;
         let ui::Kind::Alternate {
-            mut options,
+            options,
             current: 0,
             hovered: Some(1),
             grows: false,
         } = content.unwrap().into_kind()
         else {
-            panic!("the icon, with the percentage on hover");
+            panic!("the capsule, with the percentage on hover");
         };
+        options.into_iter().map(Node::into_kind).collect()
+    }
+
+    #[test]
+    fn shows_the_time_left() {
+        let battery = timed(42.0, State::Discharging, 93 * 60, 0);
+        assert_eq!(battery.readout(), ui::Readout::Span(93));
+        let options = options(&battery);
         assert!(matches!(
-            options.pop().unwrap().into_kind(),
-            ui::Kind::Label { text, .. } if text == "42%"
+            options[0],
+            ui::Kind::Capsule {
+                readout: ui::Readout::Span(93),
+                charging: false,
+                ..
+            }
+        ));
+        assert!(matches!(
+            options[1],
+            ui::Kind::Capsule {
+                readout: ui::Readout::Percent(42),
+                ..
+            }
         ));
     }
 
     #[test]
-    fn the_percentage_gulps_while_charging() {
-        let content = battery(42.0, State::Charging).item().into_parts().content;
-        let ui::Kind::Alternate { mut options, .. } = content.unwrap().into_kind() else {
-            panic!("the icon, with the percentage on hover");
-        };
-        let ui::Kind::Gulp(label) = options.pop().unwrap().into_kind() else {
-            panic!("a gulping percentage");
-        };
-        assert!(matches!(label.into_kind(), ui::Kind::Label { text, .. } if text == "42%"));
+    fn charging_counts_to_the_limit() {
+        let battery = timed(42.0, State::Charging, 0, 52 * 60);
+        assert_eq!(battery.readout(), ui::Readout::Span(52));
+        assert!(matches!(
+            options(&battery)[0],
+            ui::Kind::Capsule {
+                readout: ui::Readout::Span(52),
+                charging: true,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn no_time_shows_the_percentage() {
+        for (state, to_empty, to_full) in [
+            (State::Full, 3600, 3600),
+            (State::NotCharging, 3600, 3600),
+            (State::Unknown, 3600, 3600),
+            (State::Discharging, 0, 0),
+            (State::Charging, 0, 0),
+        ] {
+            let battery = timed(42.0, state, to_empty, to_full);
+            assert_eq!(battery.readout(), ui::Readout::Percent(42), "{state:?}");
+        }
     }
 
     #[test]
