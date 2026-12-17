@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use eave_api::erased::AnyMessage;
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer};
-use iced::{Element, Event, Length, Padding, Rectangle, Size, Vector, window};
+use iced::{Element, Event, Length, Padding, Rectangle, Size, Vector};
 
 use crate::handover::Handover;
 use crate::island;
@@ -262,7 +262,7 @@ impl Widget<AnyMessage, iced::Theme, iced::Renderer> for Page {
         viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+        if let Some(now) = &crate::shown::frame(event) {
             let going = state.pages.leaving().is_some();
             if state.pages.step(*now) {
                 shell.request_redraw();

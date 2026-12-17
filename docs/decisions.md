@@ -3293,3 +3293,25 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 **Limits:** a bare commit from the bar between `set_size` and its frame's commit (the input region's, the keyboard's) would still carry the size early. They come from messages, not from drawing, so they don't land in that gap in practice; none did in the measurement.
 
 **Cost:** no dependency. At most a frame of delay on each resize, and one extra frame drawn when the configure comes.
+
+---
+
+## D-138: Animations step to when a frame is shown, and a stall the bar knows of is a pause
+
+**Status:** proposed (2026-12-17), waiting for the user to try it. Amends [D-128](#d-128-the-surface-grows-once-and-two-frames-may-be-in-flight) (a fourth patch in `vendor/layershellev`), and does its "doing it properly" for the EGL swap interval.
+
+**Problem:** the user found animations stuttering, below 30 fps by eye. A test bar with the user's config, next to theirs, timed every frame on Asahi at 120 Hz (dark theme; opening and closing the clock's popover ten times). Most frames made the next refresh, so the frame rate wasn't the problem. Two others were:
+- **Uneven steps.** Every animation stepped by the time between the starts of two frames (`RedrawRequested`'s `Instant::now()`). Frames start unevenly: right after a frame callback, or, with two in flight (D-128), right after the last commit. The screen shows them a refresh apart all the same. Only 24% of the island's steps were one refresh (8.2–8.45 ms); the rest were things like 13.6 then 6.5, or 15.8 then 1.9, shown 8.3 ms apart. What's drawn moved unevenly while every frame was on time.
+- **A stall where each popover sets off.** On the frames it opens on, the island takes its crossing pictures (D-124, tiny-skia on the UI thread: 3.5–27 ms for the clock's panel), D-137 waits for the frames in flight, and the surface grows: Vulkan makes its swapchain again at 3024×1964 (8–21 ms) and the first frame at that size takes up to 18 ms more. Together 30–45 ms, then the morph jumped by all of it.
+
+**Decision:**
+- **A frame clock** (`vendor/layershellev/src/clock.rs`, marked `eave patch`). layershellev binds `wp_presentation` and asks for feedback on each frame. From when frames were shown it knows the screen's beat and its phase, and says when a frame started now will be shown: the next beat, never the one the last frame drawn takes, and never more than `FRAMES_AHEAD` beats ahead. `layershellev::frame_shown()` gives it while the frame is drawn. eave's widgets step to `shown::at(now)` instead of the time the frame started. Without presentation times it's the time the frame started, as before.
+- **Asahi's beat isn't always the refresh.** Presentation times there come on half refreshes: a compositor a little late for one refresh shows the frame half a refresh later, and runs of frames come 12.5 ms apart. So the beat is how far apart the last two frames were shown, rounded to half refreshes, when that's one refresh or one and a half; more is frames skipped, and the beat goes back to the refresh. Within a millisecond of the beat, the phase is kept: presentation times wobble by a fraction of a millisecond.
+- **A known stall is a pause.** The island marks the frame it takes pictures on, and the frame drawn at a new size (`Resized` comes in the same update, before the frame is drawn). The step after either covers one frame (`STALLED_FRAME`, 8.3 ms), not the stall. Both come as the shape sets off, so the pause reads as a moment's latency, not a jump.
+- **Measured:** the island's steps that were exactly a refresh went from 24% to 87%. Of the rest, nearly all were 12.5 or 16.7 ms, how far apart the screen showed those frames. Over the open, the stall's steps were cut to 8.3 ms.
+
+**Not done here:**
+- **The stall itself.** It's still there, as latency on opening. The pictures could be taken smaller or ahead, and the surface could grow on the press, before the click opens anything.
+- **Glass.** With `theme = "glass"`, half the frames of a morph are shown 12.5 ms apart: Hyprland is late. hypr-eave copies, frosts and draws the glass over the whole surface, which is as tall as the screen while a popover is out. Next.
+
+**Cost:** no new dependency: `rustix` (already in the tree) gets the `time` feature in layershellev, to read the monotonic clock presentation times are on. One `wp_presentation_feedback` per frame drawn.

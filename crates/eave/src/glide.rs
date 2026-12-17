@@ -392,7 +392,8 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Glide<'_, M> {
                     }
                 }
             }
-            Event::Window(window::Event::RedrawRequested(frame)) => {
+            Event::Window(window::Event::RedrawRequested(drawn)) => {
+                let frame = &crate::shown::at(*drawn);
                 let state = tree.state.downcast_mut::<State>();
                 let quiet =
                     state.motion.samples.back().is_some_and(|&(last, _)| {

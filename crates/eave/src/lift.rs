@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer};
-use iced::{Element, Event, Length, Rectangle, Size, Vector, window};
+use iced::{Element, Event, Length, Rectangle, Size, Vector};
 
 use crate::spring::{self, Spring};
 
@@ -172,7 +172,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Lift<'_, M> {
         viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        if let Event::Window(window::Event::RedrawRequested(now)) = event
+        if let Some(now) = &crate::shown::frame(event)
             && state.step(*now)
         {
             shell.request_redraw();

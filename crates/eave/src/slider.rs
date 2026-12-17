@@ -374,7 +374,8 @@ impl<M: Clone> Widget<M, iced::Theme, iced::Renderer> for Slider<'_, M> {
                 state.modifiers = *modifiers;
                 None
             }
-            Event::Window(window::Event::RedrawRequested(now)) => {
+            Event::Window(window::Event::RedrawRequested(drawn)) => {
+                let now = &crate::shown::at(*drawn);
                 let grow = state.grow.step(*now, theme::SLIDER_GROW);
                 let fill = state.fill.step(*now, theme::SLIDER_EASE);
                 let stretch = state.step(*now);

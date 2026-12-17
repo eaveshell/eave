@@ -10,9 +10,7 @@ use iced::advanced::text::{self, Paragraph as _};
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
 use iced::widget::canvas;
-use iced::{
-    Color, Element, Event, Font, Length, Pixels, Point, Rectangle, Size, alignment, window,
-};
+use iced::{Color, Element, Event, Font, Length, Pixels, Point, Rectangle, Size, alignment};
 
 use crate::{label, squish, theme};
 
@@ -243,7 +241,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Counter {
         shell: &mut Shell<'_, M>,
         _viewport: &Rectangle,
     ) {
-        if let Event::Window(window::Event::RedrawRequested(now)) = event
+        if let Some(now) = &crate::shown::frame(event)
             && let Some(state) = tree.state.downcast_mut::<Option<State>>()
         {
             let more = state.count.step(*now);
