@@ -257,9 +257,12 @@ struct Picking {
     pick: Pick<AnyMessage>,
     /// The frozen frame of the picker's output, if the widget gave one.
     image: Option<image::Handle>,
-    /// Once it has ended, what to answer: sent when the surface has shrunk back, so nothing that
+    /// Once it has ended, what to answer: sent once a frame without it is drawn, so nothing that
     /// happens next, like a recording, catches the picker on screen.
     answer: Option<Option<Picked>>,
+    /// Once it has ended, whether the surface shrinks back: then the frame without it is the
+    /// first at the new size; otherwise it's the next one drawn.
+    shrinks: bool,
 }
 
 /// A notification: a widget's [`Notice`], as the host keeps it.
@@ -837,7 +840,7 @@ impl Bar {
     /// Opens `id`'s popover, closing any other. Returns the messages the widgets asked for on
     /// opening and closing ([`eave_api::ui::Panel::on_open`]).
     fn open_popover(&mut self, id: u64) -> Hooks {
-        let Some(instance) = self.find(id) else {
+        let Some(instance) = self.find(id).filter(|_| !self.picks()) else {
             return Hooks::new();
         };
         // One in the dormer has no island to grow it out of.
@@ -993,7 +996,7 @@ impl Bar {
         let wanted = self
             .find(id)
             .is_some_and(|instance| instance.widget.dialog().is_some());
-        if !wanted || self.dialog_of(id) || self.toast_window().is_none() {
+        if !wanted || self.dialog_of(id) || self.toast_window().is_none() || self.picks() {
             return Task::none();
         }
         // Its popover open: it's what the dialog comes out of, by key, click or later.
@@ -1062,9 +1065,14 @@ impl Bar {
         }
         self.asked_pick = Some((id, pick));
         // Without a screen, it can't open: it's answered as if it had come and gone.
-        Task::perform(pick_scene(), |scene| {
+        Task::perform(pick_scene(self.output.clone()), |scene| {
             Message::Pick(scene.map_or(pick::Event::Gone, pick::Event::Ready))
         })
+    }
+
+    /// Whether a picker is open, or asked for: nothing else opens meanwhile, under it.
+    fn picks(&self) -> bool {
+        self.picking.is_some() || self.asked_pick.is_some()
     }
 
     /// The picker on `window`, while it's drawn: all of the screen from the surface's top down,
@@ -2449,6 +2457,8 @@ fn handle(bar: &mut Bar, message: Message) -> Task<Message> {
 fn handle_dormer(bar: &mut Bar, event: dormer::Event) -> Task<Message> {
     use dormer::Event;
     match event {
+        // Nothing opens under the picker.
+        Event::Toggle | Event::Click | Event::Opened(..) if bar.picks() => Task::none(),
         Event::Toggle | Event::Click if bar.dormer_open() => send(bar.close_popover()),
         Event::Toggle | Event::Click if bar.toast_window().is_some() => {
             let inset = bar.screen.inset[0];
@@ -2539,7 +2549,7 @@ fn handle_dialog(bar: &mut Bar, event: dialog::Event) -> Task<Message> {
             let wanted = bar
                 .find(id)
                 .is_some_and(|instance| instance.widget.dialog().is_some());
-            if !wanted || bar.dialog_open() || bar.toast_window().is_none() {
+            if !wanted || bar.dialog_open() || bar.toast_window().is_none() || bar.picks() {
                 return Task::none();
             }
             // The popover it comes out of goes at once, under the dialog's shape as that sets
@@ -2616,6 +2626,7 @@ fn handle_pick(bar: &mut Bar, event: pick::Event) -> Task<Message> {
                 pick,
                 image,
                 answer: None,
+                shrinks: false,
             });
             Task::batch([send(hooks), bar.fit(window)])
         }
@@ -2626,6 +2637,17 @@ fn handle_pick(bar: &mut Bar, event: pick::Event) -> Task<Message> {
             Outcome::Stay
         }),
         Event::Released(at) => picked(bar, |picker| picker.release(at)),
+        Event::Drawn { window, resized } => {
+            let gone = bar.toast_window() == Some(window)
+                && bar.picking.as_ref().is_some_and(|picking| {
+                    picking.answer.is_some() && (resized || !picking.shrinks)
+                });
+            if gone {
+                handle_pick(bar, Event::Gone)
+            } else {
+                Task::none()
+            }
+        }
         Event::Gone => {
             if let Some((id, pick)) = bar.asked_pick.take() {
                 return Task::done(Message::Widget(id, pick.answer(None)));
@@ -2644,7 +2666,8 @@ fn handle_pick(bar: &mut Bar, event: pick::Event) -> Task<Message> {
 }
 
 /// Hands the open picker an event. Once it has ended, it's taken off the screen, and its answer
-/// waits for the surface to shrink back (`Gone`), or goes at once if nothing shrinks.
+/// waits for the first frame drawn without it (`Drawn`): the one at the smaller size, or, if
+/// something else keeps the surface tall, the next.
 fn picked(bar: &mut Bar, event: impl FnOnce(&mut Picker) -> Outcome) -> Task<Message> {
     let Some(window) = bar.toast_window() else {
         return Task::none();
@@ -2661,16 +2684,16 @@ fn picked(bar: &mut Bar, event: impl FnOnce(&mut Picker) -> Outcome) -> Task<Mes
         return Task::none();
     };
     picking.answer = Some(answer);
-    if bar.fit_height(window) < shown {
-        bar.fit(window)
-    } else {
-        Task::batch([bar.fit(window), handle_pick(bar, pick::Event::Gone)])
+    let shrinks = bar.fit_height(window) < shown;
+    if let Some(picking) = &mut bar.picking {
+        picking.shrinks = shrinks;
     }
+    bar.fit(window)
 }
 
-/// The screen the picker opens on: the focused one, as the dormer finds it, or the first, with
-/// the windows on it. None if Hyprland can't say.
-async fn pick_scene() -> Option<pick::Scene> {
+/// The screen the picker opens on: the bar's, `output`, with the windows on it. None if Hyprland
+/// can't say.
+async fn pick_scene(output: Option<String>) -> Option<pick::Scene> {
     use eave_hyprland::types::{Client, Monitor};
     let monitors = match eave_hyprland::query::<Vec<Monitor>>("monitors").await {
         Ok(monitors) => monitors,
@@ -2679,10 +2702,7 @@ async fn pick_scene() -> Option<pick::Scene> {
             return None;
         }
     };
-    let monitor = monitors
-        .iter()
-        .find(|monitor| monitor.focused)
-        .or(monitors.first())?;
+    let monitor = bar_monitor(&monitors, output.as_deref())?;
     // Without the windows, there's still an area or the screen to pick.
     let clients = match eave_hyprland::query::<Vec<Client>>("clients").await {
         Ok(clients) => clients,
@@ -2692,6 +2712,18 @@ async fn pick_scene() -> Option<pick::Scene> {
         }
     };
     Some(pick::scene(monitor, &clients))
+}
+
+/// The bar's monitor among `monitors`: the one it draws on, `output`, once that's known; until
+/// then, or if it's gone, the focused one, as the dormer finds it, or the first.
+fn bar_monitor<'a>(
+    monitors: &'a [eave_hyprland::types::Monitor],
+    output: Option<&str>,
+) -> Option<&'a eave_hyprland::types::Monitor> {
+    output
+        .and_then(|output| monitors.iter().find(|monitor| monitor.name == output))
+        .or_else(|| monitors.iter().find(|monitor| monitor.focused))
+        .or(monitors.first())
 }
 
 /// Where the dormer's top goes, from the surface's: a fifth of the way down the focused screen;
@@ -3597,13 +3629,13 @@ pub fn subscription(bar: &Bar) -> Subscription<Message> {
     if bar.is_open() && !bar.pointer_inside {
         subscriptions.push(iced::event::listen_with(pointer_moved));
     }
-    // The picker has ended: the surface drawn smaller says it's off the screen (D-137).
+    // The picker has ended: a frame drawn without it says it's off the screen (D-137).
     if bar
         .picking
         .as_ref()
         .is_some_and(|picking| picking.answer.is_some())
     {
-        subscriptions.push(iced::event::listen_with(shrunk));
+        subscriptions.push(iced::event::listen_with(drawn));
     }
     // Always: the dormer's keybind comes this way, and what may change whether a window covers
     // the screen. Every other event stops in the filter.
@@ -3621,11 +3653,15 @@ pub fn subscription(bar: &Bar) -> Subscription<Message> {
     Subscription::batch(subscriptions)
 }
 
-fn shrunk(event: Event, _: iced::event::Status, _: window::Id) -> Option<Message> {
-    match event {
-        Event::Window(window::Event::Resized(_)) => Some(Message::Pick(pick::Event::Gone)),
-        _ => None,
-    }
+/// A frame drawn on `window`: iced says it's been resized in the refresh that draws the first
+/// frame at the new size.
+fn drawn(event: Event, _: iced::event::Status, window: window::Id) -> Option<Message> {
+    let resized = match event {
+        Event::Window(window::Event::Resized(_)) => true,
+        Event::Window(window::Event::RedrawRequested(_)) => false,
+        _ => return None,
+    };
+    Some(Message::Pick(pick::Event::Drawn { window, resized }))
 }
 
 fn pointer_moved(event: Event, _: iced::event::Status, _: window::Id) -> Option<Message> {
@@ -5588,7 +5624,7 @@ mod tests {
     }
 
     thread_local! {
-        /// What the host answered `Picking`'s picks, in order, as it sent them.
+        /// What the host answered `Picks`'s picks, in order, as it sent them.
         static ANSWERS: RefCell<Vec<Option<Picked>>> = const { RefCell::new(Vec::new()) };
     }
 
@@ -5596,9 +5632,9 @@ mod tests {
         ANSWERS.with(|answers| answers.borrow().clone())
     }
 
-    struct Picking;
+    struct Picks;
 
-    impl Widget for Picking {
+    impl Widget for Picks {
         type Config = toml::Table;
         type Message = Heard;
 
@@ -5629,10 +5665,10 @@ mod tests {
         }
     }
 
-    /// A bar with a `Picking` (0) on the left and a `Dummy` (1) on the right, on a surface.
+    /// A bar with a `Picks` (0) on the left and a `Dummy` (1) on the right, on a surface.
     fn picking_bar() -> (Bar, window::Id) {
         let mut registry = Registry::new();
-        registry.widget::<Picking>("picking");
+        registry.widget::<Picks>("picking");
         registry.widget::<Dummy>("d");
         let (mut bar, _) = Bar::new(
             registry,
@@ -5719,7 +5755,14 @@ mod tests {
         );
         assert_eq!(bar.keyboard, Some(window));
 
-        picking(&mut bar, pick::Event::Gone);
+        // The surface shrinks back: the first frame at the smaller size is the one without it,
+        // on its own surface.
+        assert!(bar.picking.as_ref().unwrap().shrinks);
+        let drawn = |window, resized| pick::Event::Drawn { window, resized };
+        picking(&mut bar, drawn(window, false));
+        picking(&mut bar, drawn(window::Id::unique(), true));
+        assert!(answers().is_empty());
+        picking(&mut bar, drawn(window, true));
         assert!(bar.picking.is_none());
         assert_eq!(answers(), [None]);
         assert_eq!(bar.keyboard, None);
@@ -5836,5 +5879,94 @@ mod tests {
         picking(&mut bar, pick::Event::Gone);
         assert!(bar.asked_pick.is_none() && bar.picking.is_none());
         assert_eq!(answers(), [None]);
+    }
+
+    #[test]
+    fn with_the_surface_kept_tall_the_answer_waits_for_the_next_frame() {
+        let (mut bar, window) = picking_bar();
+        bar.screen.height = 982.0;
+        // The dormer, out when the pick comes, folds back under the picker and keeps the surface
+        // as tall as the screen.
+        dormer(&mut bar, dormer::Event::Opened(200.0, 982.0, false));
+        dormer(&mut bar, dormer::Event::Placed(placed()));
+        let _ = update(
+            &mut bar,
+            Message::Widget(0, AnyMessage::new(Heard::Pick("eDP-1"))),
+        );
+        picking(&mut bar, pick::Event::Ready(scene()));
+        assert!(bar.dormer.is_some() && !bar.dormer_open());
+
+        picking(&mut bar, pick::Event::Key(pick::Key::Escape));
+        assert!(!bar.picking.as_ref().unwrap().shrinks);
+        assert!(
+            answers().is_empty(),
+            "not before a frame without it is drawn"
+        );
+        picking(
+            &mut bar,
+            pick::Event::Drawn {
+                window: window::Id::unique(),
+                resized: false,
+            },
+        );
+        assert!(answers().is_empty(), "another surface's frame says nothing");
+        picking(
+            &mut bar,
+            pick::Event::Drawn {
+                window,
+                resized: false,
+            },
+        );
+        assert_eq!(answers(), [None]);
+        assert!(bar.picking.is_none());
+    }
+
+    #[test]
+    fn the_picker_opens_on_the_bars_own_screen() {
+        use eave_hyprland::types::Monitor;
+        let monitor = |name: &str, focused: bool| Monitor {
+            name: name.into(),
+            focused,
+            ..Default::default()
+        };
+        let monitors = [
+            monitor("DP-1", false),
+            monitor("eDP-1", false),
+            monitor("DP-2", true),
+        ];
+        let name = |found: Option<&Monitor>| found.map(|monitor| monitor.name.clone());
+        assert_eq!(
+            name(bar_monitor(&monitors, Some("eDP-1"))),
+            Some("eDP-1".into())
+        );
+        // Not known yet, or gone: the focused one.
+        assert_eq!(name(bar_monitor(&monitors, None)), Some("DP-2".into()));
+        assert_eq!(
+            name(bar_monitor(&monitors, Some("HDMI-1"))),
+            Some("DP-2".into())
+        );
+        assert_eq!(name(bar_monitor(&monitors[..2], None)), Some("DP-1".into()));
+        assert_eq!(name(bar_monitor(&[], None)), None);
+    }
+
+    #[test]
+    fn nothing_opens_under_the_picker() {
+        let (mut bar, _) = picking_bar();
+        let _ = update(
+            &mut bar,
+            Message::Widget(0, AnyMessage::new(Heard::Pick("eDP-1"))),
+        );
+        dormer(&mut bar, dormer::Event::Opened(200.0, 1000.0, false));
+        assert!(bar.dormer.is_none(), "not while it's asked for");
+        picking(&mut bar, pick::Event::Ready(scene()));
+        dormer(&mut bar, dormer::Event::Opened(200.0, 1000.0, false));
+        assert!(bar.dormer.is_none());
+        assert!(bar.open_popover(0).is_empty() && bar.popovers.is_empty());
+
+        // Nor a dialog, asked for by a widget.
+        let (mut bar, _) = talking_bar();
+        bar.asked_pick = Some((1, Pick::new(Mode::Screen, |_| AnyMessage::new(()))));
+        talk(&mut bar, Talk::Open);
+        assert!(bar.asked.is_none() && bar.dialog.is_none());
     }
 }

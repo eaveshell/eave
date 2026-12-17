@@ -91,8 +91,13 @@ pub enum Event {
     Pressed(Point),
     Moved(Point),
     Released(Point),
-    /// The surface has shrunk back from the picker, or the picker couldn't open: the widget can
-    /// have its answer.
+    /// A bar surface drew a frame, at a new size or not: once the picker has ended, the first
+    /// one drawn without it, on its own surface, says it's off the screen.
+    Drawn {
+        window: iced::window::Id,
+        resized: bool,
+    },
+    /// The picker is off the screen, or couldn't open: the widget can have its answer.
     Gone,
 }
 

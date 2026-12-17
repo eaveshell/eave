@@ -212,9 +212,13 @@ impl<M> Backdrop<M> {
     }
 }
 
-/// The key the picker hears for one iced reports.
-fn key(key: &keyboard::Key) -> Key {
+/// The key the picker hears for one iced reports. Held with Ctrl, Alt or Super, it's someone
+/// else's shortcut, not the picker's.
+fn key(key: &keyboard::Key, modifiers: keyboard::Modifiers) -> Key {
     use keyboard::key::Named;
+    if modifiers.control() || modifiers.alt() || modifiers.logo() {
+        return Key::Other;
+    }
     match key {
         keyboard::Key::Named(Named::Enter) => Key::Enter,
         keyboard::Key::Named(Named::Escape) => Key::Escape,
@@ -283,8 +287,12 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Backdrop<M> {
                     shell.publish((self.on_event)(pick::Event::Released(p)));
                 }
             }
-            Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) => {
-                shell.publish((self.on_event)(pick::Event::Key(key(pressed))));
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: pressed,
+                modifiers,
+                ..
+            }) => {
+                shell.publish((self.on_event)(pick::Event::Key(key(pressed, *modifiers))));
                 shell.capture_event();
             }
             Event::Window(window::Event::RedrawRequested(now)) => {
@@ -409,8 +417,20 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Backdrop<M> {
     }
 }
 
-impl<'a, M: 'a> From<Backdrop<M>> for Element<'a, M> {
-    fn from(backdrop: Backdrop<M>) -> Self {
-        Element::new(backdrop)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_held_with_ctrl_alt_or_super_are_someone_elses() {
+        use keyboard::Modifiers;
+        let c = keyboard::Key::Character("c".into());
+        assert_eq!(key(&c, Modifiers::empty()), Key::Char('c'));
+        assert_eq!(key(&c, Modifiers::SHIFT), Key::Char('c'));
+        for held in [Modifiers::CTRL, Modifiers::ALT, Modifiers::LOGO] {
+            assert_eq!(key(&c, held), Key::Other);
+        }
+        let escape = keyboard::Key::Named(keyboard::key::Named::Escape);
+        assert_eq!(key(&escape, Modifiers::empty()), Key::Escape);
     }
 }
