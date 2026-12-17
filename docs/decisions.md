@@ -3261,6 +3261,8 @@ The apps thread runs only while the popover is open.
 
 **What:** `eave-rebuild.path` also watches `/usr/include/hyprland/src/version.h`. Every Hyprland package rewrites it, and it holds the versions the hash is made of. The path unit runs `eave-build` at idle priority. The bar's binary doesn't change, so it isn't restarted. hypr-eave is rebuilt and installed, and the next Hyprland to start loads it. The running one keeps the plugin it has, and the new Hyprland binary only runs after a restart anyway.
 
+The Makefile doesn't trust file times for this: pacman keeps the times the package was built with, so the new headers can look older than our objects, and `make` would call everything up to date. It keeps a copy of `version.h` in `build/hyprland-abi`, rewritten only when the contents differ, and every object depends on it. `-MD` stays for the other headers.
+
 **Alternatives:**
 - **A pacman hook:** runs as root, while the build is per user, and it's Arch only.
 - **eave-build checking the hash at each login:** catches it only once Hyprland has already refused the plugin, one restart too late.
