@@ -3319,7 +3319,7 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 **Cost:** no dependency. The capsule caches its still drawing like the old icon, so nothing draws at rest. While charging, the ripple redraws the capsule at 30 fps like the old icon (D-37); its text is drawn as a path only while a gulp swells it or its island squishes it, the shaped paragraphs otherwise. Measured on Asahi (aarch64, release, both renderers built in, run on tiny-skia), clock + battery with ebb recording, against c610158 (before this branch), alternating runs in one session, each after a 10 s warm-up:
 - Binary: 24,292,064 → 24,357,600 bytes (+64 KiB, with D-139's chart).
 - RSS: ~22.6 → ~22.9 MB, and ~20.0 → ~20.4 MB in a later pair: +0.3 MB.
-- CPU while charging: 196, 216 and 407 ticks (60, 60, 120 s) before, 279, 262 and 585 after: ~3.4 % → ~4.6 % of a core, about 1.2 points more for as long as it charges. The capsule pours over a wider shape than the icon and writes its text in two clipped layers each frame. Not looked into yet.
+- CPU while charging: 196, 216 and 407 ticks (60, 60, 120 s) before, 279, 262 and 585 after: ~3.4 % → ~4.6 % of a core, about 1.2 points more for as long as it charges. Not looked into yet; likely suspects are the wider shape poured each frame and the text written in two clipped layers each frame.
 - Idle CPU on battery: not measured, the machine was charging throughout. The capsule caches its still drawing, so at rest it draws nothing, as the icon did.
 
 ## D-139: The battery popover shows the charge over time
