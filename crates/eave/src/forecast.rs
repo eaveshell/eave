@@ -36,9 +36,10 @@ const BOTTOM: f32 = 18.0;
 /// The hours' and the grid's labels, and the readout.
 const LABEL_TEXT: f32 = theme::SMALL_SIZE - 1.0;
 const READOUT_TEXT: f32 = theme::SMALL_SIZE;
-/// How far an hour's label keeps from "now", and how far its middle from either end, in minutes:
-/// closer, it would be cut off.
+/// How far an hour's label keeps from "now", in pixels: closer, the two would overlap.
 const NOW_ROOM: f32 = 26.0;
+/// How far an hour's label keeps from either end of the chart, in minutes: closer, it would be
+/// cut off.
 const EDGE_MINUTES: f32 = 10.0;
 /// The past's line, the likeliest estimate's dashes, and the grid's.
 const LINE: f32 = 2.0;
@@ -553,6 +554,8 @@ impl Forecast {
 pub struct State {
     /// The minute under the hand while it's held.
     scrub: Option<f32>,
+    /// The finger holding it, or none for the pointer.
+    finger: Option<touch::Finger>,
     /// The minute last lit, and how much light is on it: all of it while held, fading after.
     lit: f32,
     light: Ease,
@@ -562,6 +565,18 @@ pub struct State {
 }
 
 impl State {
+    /// Whether `finger` (none for the pointer) is the one holding the chart.
+    fn held_by(&self, finger: Option<touch::Finger>) -> bool {
+        self.scrub.is_some() && self.finger == finger
+    }
+
+    /// The hand lets go: the light fades.
+    fn release(&mut self) {
+        self.scrub = None;
+        self.finger = None;
+        self.light.set(0.0);
+    }
+
     fn hold(&mut self, forecast: &Forecast, bounds: Rectangle, x: f32) {
         let (from, to) = forecast.reach();
         let minutes = Scale::new(bounds.size())
@@ -584,23 +599,40 @@ impl<M> Program<M> for Forecast {
         cursor: mouse::Cursor,
     ) -> Option<canvas::Action<M>> {
         match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 let position = cursor.position_over(bounds)?;
+                state.finger = None;
                 state.hold(self, bounds, position.x);
                 Some(canvas::Action::request_redraw().and_capture())
             }
-            Event::Mouse(mouse::Event::CursorMoved { .. })
-            | Event::Touch(touch::Event::FingerMoved { .. }) => {
-                state.scrub?;
+            Event::Touch(touch::Event::FingerPressed { id, position })
+                if bounds.contains(*position) =>
+            {
+                state.finger = Some(*id);
+                state.hold(self, bounds, position.x);
+                Some(canvas::Action::request_redraw().and_capture())
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if state.held_by(None) => {
                 let position = cursor.land().position()?;
                 state.hold(self, bounds, position.x);
                 Some(canvas::Action::request_redraw().and_capture())
             }
+            Event::Touch(touch::Event::FingerMoved { id, position })
+                if state.held_by(Some(*id)) =>
+            {
+                state.hold(self, bounds, position.x);
+                Some(canvas::Action::request_redraw().and_capture())
+            }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
-                state.scrub.take()?;
-                state.light.set(0.0);
+                if state.held_by(None) =>
+            {
+                state.release();
+                Some(canvas::Action::request_redraw())
+            }
+            Event::Touch(
+                touch::Event::FingerLifted { id, .. } | touch::Event::FingerLost { id, .. },
+            ) if state.held_by(Some(*id)) => {
+                state.release();
                 Some(canvas::Action::request_redraw())
             }
             Event::Window(window::Event::RedrawRequested(now)) => state
@@ -709,6 +741,101 @@ mod tests {
         };
         assert!((expected_at(0.39, &charging, 26.0).0 - 0.595).abs() < 1e-3);
         assert_eq!(expected_at(0.39, &charging, 150.0).0, 0.8);
+    }
+
+    #[test]
+    fn a_finger_scrubs_where_it_is_and_only_it_lets_go() {
+        let chart = Forecast::new(
+            0.5,
+            14 * 60,
+            Vec::new(),
+            Some(Ahead {
+                to: 0.0,
+                median: 93,
+                low: 74,
+                high: 118,
+            }),
+            Color::WHITE,
+        );
+        let bounds = Rectangle::new(Point::new(100.0, 50.0), Size::new(300.0, 80.0));
+        let mut state = State::default();
+        let (one, two) = (touch::Finger(1), touch::Finger(2));
+        // The pointer is elsewhere: the finger's own position counts.
+        let send = |state: &mut State, event: touch::Event| {
+            Program::<()>::update(
+                &chart,
+                state,
+                &Event::Touch(event),
+                bounds,
+                mouse::Cursor::Unavailable,
+            )
+        };
+        let at = |x: f32| Point::new(x, 90.0);
+        assert!(
+            send(
+                &mut state,
+                touch::Event::FingerPressed {
+                    id: one,
+                    position: at(20.0)
+                }
+            )
+            .is_none(),
+            "outside"
+        );
+        assert!(
+            send(
+                &mut state,
+                touch::Event::FingerPressed {
+                    id: one,
+                    position: at(250.0)
+                }
+            )
+            .is_some()
+        );
+        let pressed = state.scrub.unwrap();
+        assert!(
+            send(
+                &mut state,
+                touch::Event::FingerMoved {
+                    id: two,
+                    position: at(390.0)
+                }
+            )
+            .is_none()
+        );
+        assert!(
+            send(
+                &mut state,
+                touch::Event::FingerMoved {
+                    id: one,
+                    position: at(390.0)
+                }
+            )
+            .is_some()
+        );
+        assert!(state.scrub.unwrap() > pressed);
+        assert!(
+            send(
+                &mut state,
+                touch::Event::FingerLifted {
+                    id: two,
+                    position: at(390.0)
+                }
+            )
+            .is_none()
+        );
+        assert!(state.scrub.is_some(), "another finger doesn't let go");
+        assert!(
+            send(
+                &mut state,
+                touch::Event::FingerLifted {
+                    id: one,
+                    position: at(390.0)
+                }
+            )
+            .is_some()
+        );
+        assert!(state.scrub.is_none());
     }
 
     #[test]
