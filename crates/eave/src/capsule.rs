@@ -356,7 +356,10 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Capsule {
                 on_track,
             ),
         ];
-        let stretch = moving.then_some(stretch);
+        // As a path only while it's stretched: charging, the ripple moves all the time but leaves
+        // the text alone, so between gulps it stays the shaped paragraphs.
+        let stretched = !squish.is_none() || swell > 0.0;
+        let stretch = stretched.then_some(stretch);
         for (clip, ink) in sides {
             if clip.width > 0.0 {
                 renderer.with_layer(clip, |renderer| {
