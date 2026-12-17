@@ -36,6 +36,18 @@ pub struct Client {
     pub focus_history_id: Option<i64>,
     /// Hyprland's fullscreen mode, as bits: 1 maximized, 2 fullscreen.
     pub fullscreen: u8,
+    /// The top-left corner, in layout coordinates: logical pixels across all monitors.
+    pub at: [i32; 2],
+    /// Width and height, in logical pixels.
+    pub size: [i32; 2],
+    pub floating: bool,
+    /// False while the window is not yet (or no longer) shown.
+    pub mapped: bool,
+    /// Hidden, like in a collapsed group or a closing animation.
+    pub hidden: bool,
+    /// The id of the monitor it is on.
+    pub monitor: i64,
+    pub pinned: bool,
 }
 
 impl Client {
@@ -100,8 +112,15 @@ pub struct Monitor {
     /// 0 is upright; the rest rotate or flip it, like `wl_output`'s.
     pub transform: u32,
     pub focused: bool,
+    pub id: i64,
+    /// The top-left corner, in layout coordinates: logical pixels across all monitors.
+    pub x: i32,
+    pub y: i32,
     #[serde(rename = "activeWorkspace")]
     pub active_workspace: WorkspaceRef,
+    /// The special workspace shown over it; id 0 when none is.
+    #[serde(rename = "specialWorkspace")]
+    pub special_workspace: WorkspaceRef,
 }
 
 impl Devices {
@@ -116,6 +135,33 @@ impl Devices {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clients_and_monitors_carry_their_geometry() {
+        let clients: Vec<Client> = serde_json::from_str(
+            r#"[{"at":[100,80],"size":[640,480],"floating":true,"mapped":true,
+                 "hidden":false,"monitor":0,"pinned":false}]"#,
+        )
+        .unwrap();
+        let client = &clients[0];
+        assert_eq!((client.at, client.size), ([100, 80], [640, 480]));
+        assert!(client.floating && client.mapped);
+        assert!(!client.hidden && !client.pinned);
+        assert_eq!(client.monitor, 0);
+
+        let bare: Client = serde_json::from_str("{}").unwrap();
+        assert!(!bare.mapped);
+        assert_eq!(bare.at, [0, 0]);
+
+        let monitors: Vec<Monitor> = serde_json::from_str(
+            r#"[{"id":0,"x":1512,"y":0,"specialWorkspace":{"id":0,"name":""}}]"#,
+        )
+        .unwrap();
+        let monitor = &monitors[0];
+        assert_eq!((monitor.id, monitor.x, monitor.y), (0, 1512, 0));
+        assert_eq!(monitor.special_workspace.id, 0);
+        assert!(monitor.special_workspace.name.is_empty());
+    }
 
     #[test]
     fn parses_real_replies() {
