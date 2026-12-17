@@ -313,6 +313,22 @@ namespace Glass {
         return std::ranges::any_of(state.regions, [](const SRegion& r) { return r.kind != EAVE_GLASS_SURFACE_V1_KIND_SOLID; });
     }
 
+    // Where a surface's glass can be drawn, monitor px: each region eave said, as far as an island
+    // may wobble past it, on the surface's box `box` at `k` monitor px a logical one. Everything
+    // eave keeps or turns to glass is in a region. While anything is out of the bar the surface is
+    // as tall as the screen and mostly empty: the glass is copied, frosted, drawn and damaged
+    // only here, not over all of it.
+    static CRegion glassArea(const SState& state, const CBox& box, float k) {
+        CRegion    area;
+        const auto margin = ISLAND_MARGIN * k + 1.F;
+        for (auto const& r : state.regions) {
+            CBox region{box.x + r.x * k, box.y + r.y * k, r.w * k, r.h * k};
+            region.expand(margin);
+            area.add(region.intersection(box).round());
+        }
+        return area;
+    }
+
     // The glass reads around every pixel it draws, so a change anywhere it can see redraws all of
     // it. Added to this frame's record in the damage ring too, so older buffers catch up. Where the
     // glass was last drawn counts too: a surface that just shrank leaves it there otherwise.
@@ -334,11 +350,13 @@ namespace Glass {
             const auto global  = hl ? hl->getSurfaceBoxGlobal() : std::nullopt;
             if (!global)
                 continue;
-            const auto box  = CBox{global->pos() - mon->m_position, global->size()}.scale(mon->m_scale).round();
-            const auto far_ = reach(glass->m_current.look, mon->m_scale);
-            most            = std::max(most, far_);
-            if (!rd.damage.copy().intersect(box.copy().expand(far_)).empty())
-                extra.add(box);
+            const auto box     = CBox{global->pos() - mon->m_position, global->size()}.scale(mon->m_scale).round();
+            const auto logical = surface->m_current.size;
+            const auto area    = glassArea(glass->m_current, box, logical.x > 0 ? sc<float>(box.w / logical.x) : mon->m_scale);
+            const auto far_    = reach(glass->m_current.look, mon->m_scale);
+            most               = std::max(most, far_);
+            if (!rd.damage.copy().intersect(area.copy().expand(far_)).empty())
+                extra.add(area);
         }
         auto& drawn = g_monitors[mon.get()].drawn;
         if (!extra.empty() || !rd.damage.copy().intersect(drawn.copy().expand(most)).empty())
@@ -578,11 +596,11 @@ namespace Glass {
     static void takeBackdrop(CRenderContext& ctx, SJob& job, CGlassSurface* glass) {
         auto& rd  = ctx.m_data;
         auto  mon = job.mon.lock();
-        if (!enabled() || !mon || !rd.currentFB || rd.damage.copy().intersect(job.box).empty())
+        if (!enabled() || !mon || !rd.currentFB || rd.damage.copy().intersect(job.area).empty())
             return;
 
         const auto target = rd.currentFB;
-        job.copy          = job.fbBox.copy().expand(reach(job.state.look, mon->m_scale)).intersection(CBox{{}, target->m_size}).round();
+        job.copy          = job.areaFb.copy().expand(reach(job.state.look, mon->m_scale)).intersection(CBox{{}, target->m_size}).round();
         if (job.copy.empty())
             return;
 
@@ -726,7 +744,7 @@ namespace Glass {
         glUniform4fv(prog->pictures, MAX_PICTURES, job.pictureBoxes.data());
         glUniform2fv(prog->pictureShapes, MAX_PICTURES, job.pictureShapes.data());
         glUniform2f(prog->fbSize, fbSize.x, fbSize.y);
-        glUniform4f(prog->rect, job.fbBox.x, job.fbBox.y, job.fbBox.w, job.fbBox.h);
+        glUniform4f(prog->rect, job.areaFb.x, job.areaFb.y, job.areaFb.w, job.areaFb.h);
 
         glActiveTexture(GL_TEXTURE1);
         job.tex->bind();
@@ -809,6 +827,8 @@ namespace Glass {
             // also covers a buffer still catching up with a resize.
             const auto logical = d.surface->m_current.size;
             job->scale         = logical.x > 0 ? sc<float>(job->box.w / logical.x) : mon->m_scale;
+            job->area          = glassArea(job->state, job->box, job->scale);
+            job->areaFb        = toFbBox(mon, job->area.getExtents());
             // Where s's corner and axes land in the framebuffer.
             const auto o  = toFbPoint(mon, job->box.pos());
             const auto ax = toFbPoint(mon, job->box.pos() + Vector2D{1, 0}) - o;
@@ -820,7 +840,9 @@ namespace Glass {
             job->toFb[3]  = ay.y;
             if (d.pLS)
                 job->global = CBox{d.pLS->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), d.pLS->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)};
-            drawn.add(job->box);
+            if (job->area.empty())
+                continue;
+            drawn.add(job->area);
 
             elements.insert(elements.begin() + i, Elem{.elementDamage = {}, .element = makeUnique<CGlassElement>(job, CGlassElement::BACKDROP), .discard = false});
             elements.insert(elements.begin() + i + 2, Elem{.elementDamage = {}, .element = makeUnique<CGlassElement>(job, CGlassElement::KEY), .discard = false});
