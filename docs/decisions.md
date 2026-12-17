@@ -3298,7 +3298,7 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 
 ## D-138: Animations step to when a frame is shown, and a stall the bar knows of is a pause
 
-**Status:** proposed (2026-12-17), waiting for the user to try it. Amends [D-128](#d-128-the-surface-grows-once-and-two-frames-may-be-in-flight) (a fourth patch in `vendor/layershellev`), and does its "doing it properly" for the EGL swap interval.
+**Status:** accepted (2026-12-18). The user found the stutter on opening a popover fixed. Amends [D-128](#d-128-the-surface-grows-once-and-two-frames-may-be-in-flight) (a fourth patch in `vendor/layershellev`), and does its "doing it properly" for the EGL swap interval.
 
 **Problem:** the user found animations stuttering, below 30 fps by eye. A test bar with the user's config, next to theirs, timed every frame on Asahi at 120 Hz (dark theme; opening and closing the clock's popover ten times). Most frames made the next refresh, so the frame rate wasn't the problem. Two others were:
 - **Uneven steps.** Every animation stepped by the time between the starts of two frames (`RedrawRequested`'s `Instant::now()`). Frames start unevenly: right after a frame callback, or, with two in flight (D-128), right after the last commit. The screen shows them a refresh apart all the same. Only 24% of the island's steps were one refresh (8.2–8.45 ms); the rest were things like 13.6 then 6.5, or 15.8 then 1.9, shown 8.3 ms apart. What's drawn moved unevenly while every frame was on time.
