@@ -3293,3 +3293,36 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 **Limits:** a bare commit from the bar between `set_size` and its frame's commit (the input region's, the keyboard's) would still carry the size early. They come from messages, not from drawing, so they don't land in that gap in practice; none did in the measurement.
 
 **Cost:** no dependency. At most a frame of delay on each resize, and one extra frame drawn when the configure comes.
+
+---
+
+## D-138: The picker
+
+**Status:** proposed (2026-12-18), waiting for the user to try it with the eave-capture plugin.
+
+**Problem:** eave-capture (screenshots and recordings) needs the person to choose what to capture: an area, a window or a screen. Something has to draw that selection over the screen, and read the pointer and the keys.
+
+**Decision:** a widget returns `Effect::pick(Pick)`: a mode (`Area`, `Window` or `Screen`), whether video and the pointer start on, and the frozen frames it grabbed. The host draws the picker on the bar's own surface and answers with `Some(Picked)` (an area in its output's logical pixels, a window's address, or a screen) or `None` when cancelled.
+- **How it looks and works.** The frozen frame of the bar's output, a veil over what isn't chosen, an outline, a size readout in physical pixels, and a toolbar island with Area, Window and Screen (keys C, W, S), Video (V) and Pointer (P). Enter takes the selection, Esc cancels. It fades in on `spring::FADE`, so there's no new motion.
+- **The surface already does this.** The bar's surface grows to the screen for the dormer and dialogs (D-128) and takes the keyboard for them. The picker is one more thing it grows for: the surface is raised to the overlay layer, covers the screen below its top, and holds exclusive keyboard focus until the answer is sent.
+- **How the answer waits for a frame without the picker.** The person must not see the picker in their capture, so the answer goes out only once a frame has been drawn without it. When the surface shrinks, that's the `Resized` event on the bar's window, which iced_layershell sends in the refresh that draws the first frame at the new size (D-137). When the surface stays tall (a popover or the notification panel keeps it so), it's the next `RedrawRequested` on the bar's window. Both are filtered on the bar's window id.
+- **Nothing else opens while a picker is open.** A second pick is answered `None` at once, and the dormer, popovers and dialogs ignore their triggers while one is open or asked for. Whatever was open is folded back when the picker opens.
+- **Keys.** A key held with Ctrl, Alt or Super is someone else's shortcut and does nothing.
+
+**Alternatives:**
+- **A separate layer surface per output:** it would cover every monitor, but it's a second surface to create, size, focus and tear down on each pick, with its own renderer state, for something the bar's surface can already do.
+- **slurp and grim, or other external tools:** a runtime dependency and a process per pick, no frozen frame (the screen moves under the selection), and a look of their own, against D-23 and the palette's rules.
+- **The plugin drawing it:** plugins describe, the host draws. A raw-pixel overlay with pointer and key handling would be exactly the control over layout and input AGENTS.md rules out.
+
+**Limits:**
+- **Only the bar's output is pickable** until there is one bar per monitor. The frames of other outputs are ignored, and the picker opens on the bar's own screen. With bezel insets, the strips hidden outside the surface can't be reached; the frame is offset to line up.
+- **The toolbar and readout don't fade**, only the frame, veil and outline do: iced has no group opacity.
+- Every pointer move rebuilds the view while the picker is open, which window hover and live drags need.
+
+**Measured** (2026-12-18; release, both renderers built in, run on tiny-skia, two clocks, `main` at c610158 against this branch, three runs each, alternating, 5 s settle then 20 s):
+- Binary: 24 292 064 → 24 423 136 bytes (23.17 → 23.29 MiB, +128 KiB).
+- Idle RSS: ~19.3 MB on `main` (19.31, 19.38, 19.39), ~19.0 MB on this branch (18.94, 19.06, 19.02). Within noise.
+- Idle CPU: 0 or 1 ticks in 20 s on both, 13 threads on both.
+- Picker open: not measured. Nothing in the repository asks for a pick yet; those numbers, and the cost of a view per pointer move, come with the eave-capture plugin.
+
+**Cost:** no dependency. One request type in eave-api, `pick.rs` and `pick_view.rs` in the host, and a surface that is screen-tall while it's open.
