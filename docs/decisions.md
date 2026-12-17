@@ -3298,7 +3298,7 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 
 ## D-139: The glass works only around the islands
 
-**Status:** proposed (2026-12-18), tried by the user on their own bar ("risolto praticamente", together with `depth = 2` in their config). Amends [D-112](#d-112-glass-drawn-by-a-hyprland-plugin-that-eave-tells-whats-glass) and does part of D-119's item 3 in another way.
+**Status:** accepted (2026-12-18). The user found glass morphs smooth on their own bar, together with `depth = 2` in their config. Amends [D-112](#d-112-glass-drawn-by-a-hyprland-plugin-that-eave-tells-whats-glass) and does part of D-119's item 3 in another way.
 
 **Problem:** with `theme = "glass"`, a popover's morph ran at 80–120 fps unevenly: on Asahi, frames Hyprland is late for are shown half a refresh later, and 60–80% of them were (the dark theme: ~8%). hypr-eave copied, frosted and keyed the glass over the whole surface, and damaged all of it, and while anything is out of the bar the surface is as tall as the screen (D-128): a 3024×1964 copy each frame, mostly empty.
 
