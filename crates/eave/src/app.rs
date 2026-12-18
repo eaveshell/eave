@@ -4374,12 +4374,12 @@ mod tests {
         };
         let _ = update(
             &mut bar,
-            Message::ScreenFound(looks + 1, None, stale.clone()),
+            Message::ScreenFound(looks + 1, None, stale),
         );
         assert_ne!(bar.screen, stale);
         let _ = update(
             &mut bar,
-            Message::ScreenFound(looks + 2, None, stale.clone()),
+            Message::ScreenFound(looks + 2, None, stale),
         );
         assert_eq!(bar.screen, stale);
     }
