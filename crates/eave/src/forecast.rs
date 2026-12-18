@@ -26,7 +26,7 @@ use iced::{
 };
 
 use crate::ease::Ease;
-use crate::theme::{self, FORECAST_AHEAD, FORECAST_GAP, FORECAST_PAST, Palette};
+use crate::theme::{self, FORECAST_AHEAD, FORECAST_GAP, FORECAST_PAST, FORECAST_SMOOTH, Palette};
 
 type Paragraph = <Renderer as text::Renderer>::Paragraph;
 
@@ -76,6 +76,25 @@ fn expected_at(charge: f32, ahead: &Ahead, minutes: f32) -> (f32, f32, f32) {
 /// [`FORECAST_GAP`] apart.
 fn runs(past: &[(f32, f32)]) -> Vec<&[(f32, f32)]> {
     past.chunk_by(|a, b| (a.0 - b.0).abs() <= FORECAST_GAP)
+        .collect()
+}
+
+/// `past` (oldest first) with each point the average of its run over [`FORECAST_SMOOTH`] minutes
+/// either side, so whole-percent steps read as the slope they make. The window shrinks near a
+/// run's ends to stay even on both sides, so a run's ends stay put and a steady slope keeps its
+/// line; runs are averaged apart, never across a gap.
+fn smooth(past: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    runs(past)
+        .into_iter()
+        .flat_map(|run| {
+            let (oldest, newest) = (run[0].0, run[run.len() - 1].0);
+            run.iter().map(move |&(ago, _)| {
+                let reach = FORECAST_SMOOTH.min(oldest - ago).min(ago - newest);
+                let near = run.iter().filter(|point| (point.0 - ago).abs() <= reach);
+                let (sum, count) = near.fold((0.0, 0), |(sum, n), point| (sum + point.1, n + 1));
+                (ago, sum / count as f32)
+            })
+        })
         .collect()
 }
 
@@ -235,6 +254,7 @@ impl Forecast {
         {
             past.push((0.0, charge));
         }
+        let past = smooth(&past);
         let ahead = ahead.map(|ahead| Ahead {
             to: fraction(ahead.to),
             ..ahead
@@ -839,6 +859,46 @@ mod tests {
     }
 
     #[test]
+    fn whole_percent_steps_smooth_into_their_slope() {
+        // A percent every 3 minutes over half an hour, sampled each minute, as the kernel counts.
+        let slope = |ago: f32| 0.80 + ago / 300.0;
+        let past: Vec<_> = (0..=30)
+            .rev()
+            .map(|ago| (ago as f32, (slope(ago as f32) * 100.0).floor() / 100.0))
+            .collect();
+        let smoothed = smooth(&past);
+        assert_eq!(smoothed.first(), past.first());
+        assert_eq!(smoothed.last(), past.last());
+        let worst = smoothed[5..smoothed.len() - 5]
+            .iter()
+            .map(|&(ago, value)| (value - (slope(ago) - 0.005)).abs())
+            .fold(0.0, f32::max);
+        assert!(worst < 0.002, "{worst}");
+    }
+
+    #[test]
+    fn smoothing_keeps_a_steady_slope_and_never_crosses_a_gap() {
+        let line: Vec<_> = (0..=20)
+            .rev()
+            .map(|ago| (ago as f32, 0.5 + ago as f32 / 100.0))
+            .collect();
+        for (a, b) in smooth(&line).iter().zip(&line) {
+            assert!((a.1 - b.1).abs() < 1e-5);
+        }
+        let past = [
+            (40.0, 0.9),
+            (39.0, 0.9),
+            (38.0, 0.9),
+            (10.0, 0.1),
+            (9.0, 0.1),
+            (8.0, 0.1),
+        ];
+        for (a, b) in smooth(&past).iter().zip(&past) {
+            assert!(a.0 == b.0 && (a.1 - b.1).abs() < 1e-5);
+        }
+    }
+
+    #[test]
     fn a_gap_breaks_the_past() {
         let past = [(60.0, 0.6), (59.0, 0.6), (40.0, 0.5), (39.0, 0.49)];
         assert_eq!(runs(&past).len(), 2);
@@ -906,15 +966,16 @@ mod tests {
         let past = vec![
             (30.0, 0.6),
             (29.0, 0.59),
-            (6.0, 0.48),
-            (4.0, 0.46),
+            // A steady slope on to now, which smoothing leaves as it is.
+            (6.0, 0.46),
+            (4.0, 0.44),
             (2.0, 0.42),
         ];
         let forecast = Forecast::new(0.4, 14 * 60, past, Some(ahead), Color::WHITE);
         assert_eq!(forecast.reach(), (-30.0, FORECAST_AHEAD));
         // In a run of the past, between two samples; in a gap, nothing.
         let (value, range) = forecast.reading(-5.0).unwrap();
-        assert!((value - 0.47).abs() < 1e-4 && range.is_none());
+        assert!((value - 0.45).abs() < 1e-4 && range.is_none());
         assert!(forecast.reading(-20.0).is_none(), "in the gap");
         // The samples' last run carries on to now.
         assert!((forecast.reading(-1.0).unwrap().0 - 0.41).abs() < 1e-4);

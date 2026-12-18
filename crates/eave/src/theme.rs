@@ -496,6 +496,10 @@ pub const FORECAST_PAST: f32 = 60.0;
 pub const FORECAST_AHEAD: f32 = 150.0;
 pub const FORECAST_HEIGHT: f32 = 150.0;
 pub const FORECAST_GAP: f32 = 3.0;
+/// How many minutes either side of a point of the past its line averages over: the kernel counts
+/// the charge in whole percent, a step every few minutes, and the line should show the slope,
+/// not the steps.
+pub const FORECAST_SMOOTH: f32 = 5.0;
 /// While charging, the battery gulps like a bottle being poured: a few gulps, then a long rest
 /// with no frames at all. One gulp, and the time from one burst of gulps to the next.
 pub const BATTERY_GULP: Duration = Duration::from_millis(380);
