@@ -13,6 +13,7 @@
 //! spacing, and they never touch the bar's layout or surfaces: the host owns all of that.
 
 mod effect;
+pub mod pick;
 mod registry;
 pub mod ui;
 mod widget;

@@ -111,6 +111,17 @@ A widget's dialog is its panel in the middle of the screen ([D-90](decisions.md)
 4. The island in the middle draws every dialog, with the key `DIALOG` and `Placement::Middle`, centered on the screen. Out of an island, its home is that island's shape as last drawn (`Bar::shapes`, `Island::shape`, `Popover::home`): it starts there, popover and all, and springs back onto it when it closes, while the island itself stays on the bar. If the dormer is still folding back in that island, the dialog doesn't start from the dormer's shape: it starts at its home (`Motion::rehome`). Out of the top, it comes with a drop, as the dormer does, and the notch squishes as the neck lets go and catches it (`Neck`). Without a notch, "the top" is the island in the middle, as for the dormer.
 5. Placing, growing the surface, the input region, the keyboard and closing are the dormer's (`Placed`, `Closed`). It also closes when the widget returns `close_dialog()` or stops offering a dialog.
 
+## The picker
+
+A widget's `Effect::pick` is a selection drawn over the screen ([D-142](decisions.md)):
+
+1. `Bar::handle` takes the pick off the effect (`take_pick`) before the rest is split. If a picker is open or already asked for, or there is no surface, it's answered `None` at once. Otherwise `pick_scene` asks Hyprland for the monitors and clients off the UI thread, and `Pick(Ready(scene))` brings the bar's own output (`bar_monitor`: by name, else the focused one) with its windows.
+2. `Ready` closes the popover, the dormer and the dialog, and builds a `pick::Picker` (the modes, the drag, the window under the pointer, the options, all without iced) with the frame of that output as an `image::Handle` that shares the frame's bytes.
+3. While `Bar::picking` is set, the surfaces stay on the overlay layer, the surface grows to the screen below its top (`picker_rect`, `fit_height`, also in the input region) and the toolbar window holds exclusive keyboard focus. `Bar::picks()` is true from the ask, and the dormer, popovers and dialogs ignore their triggers.
+4. `pick_view::Backdrop` draws the frame, veil and outline (fading in on `FADE`) and publishes presses, moves, releases and keys, ignoring keys held with Ctrl, Alt or Super. `pick_view::Chrome` places the toolbar (`ui` nodes drawn by `kit::panel`) at the bottom of what shows and the size readout beside the selection, on screen and clear of the toolbar. `Picker::key` and the pointer events end in `Outcome::Done(answer)`: Esc in any mode, Enter on a dragged area or the screen, a click on a window or the screen.
+5. All of it is wrapped in `pick_view::Atop`, an overlay whose own overlay is the picker: a level above the overlays islands draw their popovers in, so it's drawn over them and gets events before them (overlays on one level each get every event, earliest first). It draws without gathering glass records, and `glass::Present` drops the islands' records while it's up.
+6. The answer is held until a frame is drawn without the picker (`picker_gone`): the `Resized` event on the bar's window when the surface shrinks (`event::listen_with`), the next `RedrawRequested` when it stays tall (`Picking::shrinks`; `event::listen_raw`, since `listen_with` never passes redraws on). Then `Pick(Drawn)` sends `pick.answer(...)` to the widget, releases the keyboard and drops `picking`. If the bar's surface closes meanwhile, `WindowClosed` answers at once with the answer the picker had, or `None`. A reload that removes the widget drops it without answering.
+
 ## Glass
 
 With `theme = "glass"` and the `hypr-eave` Hyprland plugin loaded, the islands are glass ([D-112](decisions.md)). The plugin draws it; eave says where:
@@ -123,7 +134,7 @@ With `theme = "glass"` and the `hypr-eave` Hyprland plugin loaded, the islands a
    - The offsets of the island's motion, of `Lift` and of scrollables (`glass::Scrolled`) are added on the way.
    - The notch and the grown edge come from `Bar::bezel_rects`: a margin wider as solid, and exactly as bezel records, which the pointer goes under. Those are sent in every theme, glass or not ([D-113](decisions.md)).
    - The controls on an island record themselves as reliefs: wells and beads, with how far they're pressed, how milky, and the light under the finger ([D-126](decisions.md)). `Press`, the slider, tabs and the switcher do it when `glass::frame::on()`, and skip their own fills then. `frame::squeezed` follows the island's squeeze, as `translated` follows its motion.
-4. `glass::Present`, last in the view, sends the records from an overlay, the last thing drawn (popovers draw in overlays), before iced commits the frame. The protocol applies them with that commit. `frame::fit` keeps them to 64, so the request fits in one Wayland message, and only the first bar's are sent. The reliefs go in `set_reliefs` (version 4), kept to 64 on an island by `frame::fit_reliefs`.
+4. `glass::Present`, last in the view, sends the records from an overlay, the last thing drawn (popovers draw in overlays; only the picker draws after it, a level up, and gathers nothing), before iced commits the frame. The protocol applies them with that commit. `frame::fit` keeps them to 64, so the request fits in one Wayland message, and only the first bar's are sent. The reliefs go in `set_reliefs` (version 4), kept to 64 on an island by `frame::fit_reliefs`.
 5. The plugin answers with `active` and `backdrop`, which arrive as `Message::Glass`. With glass, `Bar::darker_ink` (and `center_darker`, for the dormer's and dialogs' island) holds the islands over something bright, whose ink turns dark (`Island::ink`). The palette stays the dark one.
 6. The plugin going away (unloaded, or turned off) sends `active(0)` or removes its global. The islands go back to dark, and nothing is sent.
 
@@ -167,6 +178,8 @@ crates/eave/               the host, as a library (`eave::run`) plus the default
   src/apps.rs              app icons: desktop entry → icon theme → 32 px bitmap, off the UI thread
   src/cover.rs             covers: a file or https URL → cropped, rounded 32 and 256 px bitmaps, off the UI thread
   src/dialog.rs            a widget's dialog: what turns into it, and what was last acted on
+  src/pick.rs              the picker's state: modes, drags, the window under the pointer, the answer (D-142)
+  src/pick_view.rs         the picker on screen: the frozen frame, veil, outline, readout and toolbar (D-142)
   src/dormer.rs            the dormer's list: what widgets offer, ranked for what's typed, the selection and recent picks
   src/pour.rs              how the dormer's drop flows out of the notch's bottom: the smooth union of the two, row by row
   src/theme.rs             every color, size and font

@@ -61,10 +61,15 @@ impl<W: Widget> ErasedWidget for W {
             debug_assert!(false, "message routed to the wrong widget");
             return Effect::none();
         };
-        let effect = Widget::update(self, message);
+        let mut effect = Widget::update(self, message);
+        let pick = effect.take_pick();
         let dialog = effect.dialog_request();
         let (task, popover, nudge) = effect.into_parts();
         let effect = Effect::task(task.map(AnyMessage::new));
+        let effect = match pick {
+            Some(pick) => effect.pick(pick.map(AnyMessage::new)),
+            None => effect,
+        };
         let effect = match popover {
             Some(PopoverRequest::Open) => effect.open_popover(),
             Some(PopoverRequest::Close) => effect.close_popover(),
@@ -244,6 +249,34 @@ mod tests {
         let (_, on_open, on_close) = ErasedWidget::part(&Spotify, &spotify).unwrap().into_parts();
         assert_eq!(on_open.and_then(AnyMessage::downcast::<u8>), Some(1));
         assert_eq!(on_close.and_then(AnyMessage::downcast::<u8>), Some(2));
+    }
+
+    #[test]
+    fn an_effect_carries_its_pick_through_erasure() {
+        use crate::pick::{Mode, Pick};
+
+        struct Picking;
+        impl Widget for Picking {
+            type Config = crate::NoConfig;
+            type Message = ();
+            fn new(_: Self::Config) -> (Self, Task<()>) {
+                (Picking, Task::none())
+            }
+            fn update(&mut self, _: ()) -> Effect<()> {
+                Effect::none().pick(Pick::new(Mode::Window, |_| ()).video(true))
+            }
+            fn item(&self) -> Item<()> {
+                Item::new(crate::ui::empty())
+            }
+        }
+
+        let mut picking = Picking;
+        let mut effect = ErasedWidget::update(&mut picking, AnyMessage::new(()));
+        let pick = effect.take_pick().unwrap();
+        assert!(pick.is_video());
+        assert_eq!(pick.mode(), Mode::Window);
+        assert_eq!(pick.answer(None).downcast::<()>(), Some(()));
+        assert!(effect.take_pick().is_none());
     }
 
     #[test]

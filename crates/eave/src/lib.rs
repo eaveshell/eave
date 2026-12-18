@@ -36,6 +36,8 @@ mod markdown;
 mod meter;
 mod notch;
 mod page;
+mod pick;
+mod pick_view;
 mod pip;
 mod pour;
 mod press;

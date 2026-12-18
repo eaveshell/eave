@@ -439,6 +439,10 @@ pub const FIELD_HEIGHT: f32 = 34.0;
 pub const MARK_SIZE: f32 = 28.0;
 pub const MARK_RING: f32 = 1.5;
 pub const GRID_ROW: f32 = 32.0;
+/// The picker (D-142): the line round what's picked, and how far its island sits above the
+/// screen's bottom.
+pub const PICK_OUTLINE: f32 = 1.5;
+pub const PICK_TOOLBAR_LIFT: f32 = 24.0;
 /// The corners of a badge, and of a keycap.
 pub const BADGE_RADIUS: f32 = 4.0;
 /// A keycap ([`eave_api::ui::keys`]) is filled like a button, faint enough that its key reads
@@ -680,6 +684,9 @@ pub struct Palette {
     /// The mark behind the current tab: a little stronger than a selected row's fill, since it
     /// sits on the track.
     pub tab_mark: Color,
+    /// Over the frozen screen while picking, all but what's picked: the islands' color, faint
+    /// enough that what's under it still reads.
+    pub veil: Color,
     /// The ink, by [`Tone`].
     pub normal: Color,
     pub dim: Color,
@@ -774,6 +781,7 @@ pub static DARK: Palette = Palette {
     badge_border: white(0.18),
     scroller: white(0.20),
     tab_mark: white(0.16),
+    veil: black(0.45),
     // White ink at 94 % and 50 %: brightness, not hue, sets the hierarchy. Written as the grey it
     // makes on a black island, so overlapping strokes in an icon don't show seams.
     normal: grey(0.94),
@@ -829,6 +837,7 @@ pub static LIGHT: Palette = Palette {
     badge_border: black(0.18),
     scroller: black(0.22),
     tab_mark: black(0.12),
+    veil: white(0.45),
     // Black ink at 88 % and 50 %, written as the grey it makes on a white island.
     normal: grey(0.12),
     dim: grey(0.50),

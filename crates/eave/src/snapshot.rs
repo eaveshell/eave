@@ -217,7 +217,7 @@ pub fn of<M>(
 
 /// A headless tiny-skia renderer. Making one does nothing that waits, so the future is ready
 /// the first time it's asked.
-fn made() -> Option<iced::Renderer> {
+pub(crate) fn made() -> Option<iced::Renderer> {
     let future = <iced::Renderer as Headless>::new(
         iced::Font::DEFAULT,
         iced::Pixels(crate::theme::TEXT_SIZE),
