@@ -232,7 +232,7 @@ pub(crate) fn made() -> Option<iced::Renderer> {
 /// Premultiplied RGBA bytes made straight, as images take them.
 fn straight(premultiplied: &[u8]) -> Vec<u8> {
     let mut out = premultiplied.to_vec();
-    for pixel in out.chunks_exact_mut(4) {
+    for pixel in out.as_chunks_mut::<4>().0.iter_mut() {
         let alpha = u16::from(pixel[3]);
         if alpha == 0 {
             pixel.fill(0);
@@ -276,7 +276,7 @@ impl Pixels {
             } else {
                 1.0
             };
-            for (x, pixel) in row.chunks_exact(4).enumerate() {
+            for (x, pixel) in row.as_chunks::<4>().0.iter().enumerate() {
                 let columns = if x == width - 1 && width % 2 == 1 {
                     2.0
                 } else {
@@ -392,7 +392,9 @@ impl Pixels {
     /// Straight RGBA bytes, as images take them.
     fn straight(&self) -> Vec<u8> {
         self.data
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|pixel| {
                 let alpha = pixel[3];
                 let byte = |value: f32| value.round().clamp(0.0, 255.0) as u8;
@@ -415,7 +417,13 @@ mod tests {
     use super::*;
 
     fn alpha(pixels: &Pixels) -> f32 {
-        pixels.data.chunks_exact(4).map(|pixel| pixel[3]).sum()
+        pixels
+            .data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|pixel| pixel[3])
+            .sum()
     }
 
     #[test]
@@ -499,7 +507,7 @@ mod tests {
             panic!("RGBA");
         };
         assert!(
-            pixels.chunks_exact(4).any(|pixel| pixel[3] > 200),
+            pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 200),
             "the text is in it"
         );
     }
