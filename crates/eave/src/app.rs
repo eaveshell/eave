@@ -4372,15 +4372,9 @@ mod tests {
             grow: 9.0,
             ..notch::Screen::default()
         };
-        let _ = update(
-            &mut bar,
-            Message::ScreenFound(looks + 1, None, stale),
-        );
+        let _ = update(&mut bar, Message::ScreenFound(looks + 1, None, stale));
         assert_ne!(bar.screen, stale);
-        let _ = update(
-            &mut bar,
-            Message::ScreenFound(looks + 2, None, stale),
-        );
+        let _ = update(&mut bar, Message::ScreenFound(looks + 2, None, stale));
         assert_eq!(bar.screen, stale);
     }
 
