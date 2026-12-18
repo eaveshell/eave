@@ -64,7 +64,9 @@ How eave looks and moves, and why. The values live in [`crates/eave/src/theme.rs
 | Under the hand | | | a popover's controls squeeze a few pixels toward the finger and spring back past rest ([D-127](decisions.md)) |
 | Mark (today) | a 1.5 px white ring, semibold | | |
 | Count badge (`counted`) | a `Tone::Critical` circle (a pill from two digits) with a white semibold number, on the top right corner of what it counts, overlapping it a little ([D-82](decisions.md)) | | |
+| Capsule (`capsule`, the battery) | no outline, filled to the charge in its tone (white unless it's a signal), the readout inside: digits bold, units smaller and lighter, never a colon; the text is the island's background color on the fill and light on the rest ([D-140](decisions.md)) | charging: the fill is `Tone::Good`, its edge ripples, a bolt after it | the percentage |
 | Meter | a 6 px bar in its tone (white unless it's a signal) | eases to a new value | |
+| Forecast (`forecast`, the battery's popover) | a charge over time in its tone: the past a line filled faintly under it, smoothed over a few minutes, broken at gaps; now a hairline and a dot; ahead a fan to the soonest and latest times, the likeliest dashed, its foot on 0 % lit across the range; hour labels in dim small type under it ([D-141](decisions.md)) | | pressed or dragged: a column of light at that minute, a dot on the line, and the time and charge read out above it, the grid's labels giving way |
 | Text field | 6 % fill, 10 % edge | 50 % white edge when focused; a signal color on error | |
 | Timeline | a 1 px line at 14 % white, a mark per step: you a white dot, a note a small grey one, done grey | under way: a white ring with a faint halo, still; failed: a red dot; waiting for you: an amber ring | |
 | Island attached to the top | hangs from the edge, its corners there out of sight; with a measured notch, rounded outwards where it meets the edge, like the notch ([D-72](decisions.md)) | | |
@@ -99,7 +101,8 @@ All motion is driven by the compositor's frame callbacks, and stops asking for f
 | Grow | a count badge coming and going, and its width | `MORPH_*`, about its own middle |
 | Cascade | items that come or go together: an island's collapsible items shown or hidden | the island's edge springs on `MORPH` at once; each item comes out once the chevron has passed it and goes back once it reaches it, fading and sliding `CASCADE_SLIDE` on `FADE` from or toward the chevron ([D-116](decisions.md)) |
 | Ease | toggle knob, meter fill, slider line | `TOGGLE_SLIDE`, `METER_EASE`, `SLIDER_GROW`, `SLIDER_EASE` |
-| Gulp | charging battery, something filling | `BATTERY_GULP`, `GULP`, at 30 fps |
+| Beam | the forecast's scrub ([D-141](decisions.md)) | on at once under the hand, following it exactly; let go, it fades on `ALTERNATE_FADE` where it was |
+| Gulp | charging battery (the capsule's edge, [D-140](decisions.md)), something filling | `BATTERY_GULP`, `GULP`, at 30 fps |
 | Glide | a scrolling list, `scroll`, a code block | a touchpad fling slows over `SCROLL_GLIDE_DECAY` and stops below `SCROLL_GLIDE_MIN`; a wheel step eases over `SCROLL_WHEEL_EASE` |
 | Flipbook | a plugin's sprite (eave-claude's mascot) | `SPRITE_FRAME` a frame, `SPRITE_PLAYS` loops when it changes, then rests; a frame only when the picture changes |
 

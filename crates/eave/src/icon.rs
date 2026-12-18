@@ -70,13 +70,14 @@ const SURGE: f32 = 0.5;
 const RIPPLE: f32 = 0.3;
 /// How fast the ripple runs.
 const RIPPLE_HZ: f32 = 1.2;
-/// How much the battery stretches up and squeezes in at the height of a gulp.
-const SWELL_Y: f32 = 0.12;
-const SWELL_X: f32 = 0.06;
+/// How much the battery stretches up and squeezes in at the height of a gulp. The charge
+/// [`capsule`](crate::capsule) swells the same.
+pub(crate) const SWELL_Y: f32 = 0.12;
+pub(crate) const SWELL_X: f32 = 0.06;
 
 /// Where a charging battery is in its cycle of gulps, and its ripple.
 #[derive(Default)]
-struct Pour {
+pub(crate) struct Pour {
     /// The first frame drawn while charging, when the first gulp starts.
     start: Option<Instant>,
     /// Seconds into the current cycle of gulps, as of the last frame.
@@ -89,7 +90,7 @@ struct Pour {
 impl Pour {
     /// Advances to `now`. Returns when the next frame is needed, if ever: one
     /// [`theme::BATTERY_FRAME`] later, for as long as it's charging.
-    fn step(&mut self, charging: bool, now: Instant) -> Option<Instant> {
+    pub(crate) fn step(&mut self, charging: bool, now: Instant) -> Option<Instant> {
         if !charging {
             *self = Self::default();
             return None;
@@ -103,7 +104,7 @@ impl Pour {
         Some(now + theme::BATTERY_FRAME)
     }
 
-    fn gulp(&self) -> Gulp {
+    pub(crate) fn gulp(&self) -> Gulp {
         Gulp {
             swell: swell(self.t),
             phase: self.phase,
@@ -113,11 +114,19 @@ impl Pour {
 
 /// How the pour moves the battery on a frame.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-struct Gulp {
+pub(crate) struct Gulp {
     /// From 0 (still) to 1: rises and falls with each gulp, a little less each time.
-    swell: f32,
+    pub(crate) swell: f32,
     /// Where the ripple is along its wave, in radians.
     phase: f32,
+}
+
+impl Gulp {
+    /// How far a charge's edge is ahead of where it rests, `across` its height (0 at the top, 1
+    /// at the bottom), in grid units: it surges with the gulp and ripples.
+    pub(crate) fn ahead(self, across: f32) -> f32 {
+        SURGE * self.swell + RIPPLE * (TAU * 0.8 * across - self.phase).sin()
+    }
 }
 
 /// The swell at `t` seconds into a cycle: a few gulps, then still until the next cycle.
@@ -696,8 +705,7 @@ fn liquid(inside: Rectangle, level: f32, gulp: Gulp) -> Path {
     let (left, top, bottom) = (inside.x, inside.y, inside.y + inside.height);
     let edge = |y: f32| {
         let across = (y - top) / inside.height;
-        let ripple = RIPPLE * (TAU * 0.8 * across - gulp.phase).sin();
-        (left + level + SURGE * gulp.swell + ripple).clamp(left + 2.0 * RADIUS, left + inside.width)
+        (left + level + gulp.ahead(across)).clamp(left + 2.0 * RADIUS, left + inside.width)
     };
     Path::new(|path| {
         path.move_to(Point::new(left, top + RADIUS));

@@ -478,6 +478,28 @@ pub const ALTERNATE_SLIDE_Y: f32 = 4.0;
 pub const HOVER_REST: Duration = Duration::from_millis(200);
 /// How long a counter takes to count to a new number, through every one in between.
 pub const COUNTER_COUNT: Duration = Duration::from_millis(320);
+/// A stretch of time's unit (`h`, `m`) against its digits: its size, and, in a color that was set
+/// rather than a tone, how much of its opacity it keeps.
+pub const SPAN_UNIT_SCALE: f32 = 0.76;
+pub const SPAN_UNIT_FADE: f32 = 0.6;
+/// The charge capsule ([`eave_api::ui::capsule`]): its height (its corners are half of it), its
+/// digits' size, the room from its text to each end, and how much of its ink's opacity a unit
+/// (`h`, `m`, `%`) keeps, on the fill or off it.
+pub const CAPSULE_HEIGHT: f32 = 14.0;
+pub const CAPSULE_TEXT: f32 = 10.5;
+pub const CAPSULE_PAD: f32 = 5.5;
+pub const CAPSULE_UNIT_ALPHA: f32 = 0.6;
+/// The charge chart ([`eave_api::ui::forecast`]): how many minutes it shows before now and after,
+/// its height, hour labels and all, and the most minutes between two samples of the past that
+/// its line still joins (a longer gap, like a suspend, breaks it).
+pub const FORECAST_PAST: f32 = 60.0;
+pub const FORECAST_AHEAD: f32 = 150.0;
+pub const FORECAST_HEIGHT: f32 = 150.0;
+pub const FORECAST_GAP: f32 = 3.0;
+/// How many minutes either side of a point of the past its line averages over: the kernel counts
+/// the charge in whole percent, a step every few minutes, and the line should show the slope,
+/// not the steps.
+pub const FORECAST_SMOOTH: f32 = 5.0;
 /// While charging, the battery gulps like a bottle being poured: a few gulps, then a long rest
 /// with no frames at all. One gulp, and the time from one burst of gulps to the next.
 pub const BATTERY_GULP: Duration = Duration::from_millis(380);

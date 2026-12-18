@@ -191,6 +191,9 @@ crates/eave/               the host, as a library (`eave::run`) plus the default
   src/tabs.rs              tabs: a pill strip of names over the current page, which the host owns; pages hand over
   src/toggle.rs            toggle: a pill whose knob slides over
   src/meter.rs             meter: a thin bar eased to its value, with an optional limit tick
+  src/span.rs              span: a stretch of time written without a colon, units smaller and lighter than the digits (1h33)
+  src/capsule.rs           capsule: a borderless pill filled to a charge, its readout inside, inked dark on the fill; pours while charging (D-140)
+  src/forecast.rs          forecast: a charge over time, the past, now and a fan ahead, cached; the scrub's light and readout, the host's alone (D-141)
   src/slider.rs            slider: a line with no knob that thickens under the pointer
   src/field.rs             text field box, its focus on appearing, and the focus query popovers use
   src/clip.rs              a line of text cut at its room, fading at the end

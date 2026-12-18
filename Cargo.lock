@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "eave-api"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "iced_futures",
  "iced_runtime",
@@ -1058,9 +1058,9 @@ dependencies = [
 
 [[package]]
 name = "ebb-battery"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86e7f460bb5f2c6c19d413112f3c06681f7583af5d054910c9a8e86384f264c2"
+checksum = "e0ece307bc8305eb729373385efc2cc202372a07f0565888057eab527c2ee711"
 dependencies = [
  "ebb-core",
  "ebb-platform",
@@ -1072,9 +1072,9 @@ dependencies = [
 
 [[package]]
 name = "ebb-core"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8b3fc53c7ec16f34c058359cfc3048ccdc25f5cdbd609d6d862d54b58fd27a1"
+checksum = "cc9be893b979f8b1a66d44450f3498016ff92cad0d5a3dcfaf0de7adc221d945"
 dependencies = [
  "serde",
  "serde_json",
@@ -1082,9 +1082,9 @@ dependencies = [
 
 [[package]]
 name = "ebb-platform"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fecf40db65bf4c09f1fba5593631ee6463bbb7fcdfc3e09aa2634fa65ba1213b"
+checksum = "fc6458d2eda3a32bf99caf165f3cb2ae5ab63564cbedd271e70829600519179e"
 dependencies = [
  "ebb-core",
  "libc",
@@ -1092,12 +1092,13 @@ dependencies = [
 
 [[package]]
 name = "ebb-store"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab06f7cbbc71f6e1c9e38797957a041bea92c1bb4fad5b45bc22f4717bb75bcb"
+checksum = "702ef0d7ad82242847b0bcc861c8accac8d1f2765dab83641818d68e78d0f17b"
 dependencies = [
  "ebb-core",
  "rusqlite",
+ "serde",
  "serde_json",
 ]
 

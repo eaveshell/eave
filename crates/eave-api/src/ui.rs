@@ -93,6 +93,28 @@ pub enum Icon {
     LogOut,
 }
 
+/// What a [`capsule`] shows inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Readout {
+    /// A percentage, 0 to 100: `39%`.
+    Percent(u8),
+    /// A stretch of time in minutes, written like a [`span`]: `1h33`, `42m`.
+    Span(u32),
+}
+
+/// Where a [`forecast`] is heading: the charge it reaches, and how many minutes from now it gets
+/// there by the middle estimate and by the early and late ones.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ahead {
+    /// The charge it heads for, 0.0 to 1.0: 0.0 while emptying, the limit (or 1.0) while
+    /// charging.
+    pub to: f32,
+    /// Minutes until it gets there: the likeliest, the soonest and the latest.
+    pub median: u32,
+    pub low: u32,
+    pub high: u32,
+}
+
 /// Where a [`step`] of a [`timeline`] stands. The host draws it as the step's mark on the line.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Mark {
@@ -243,6 +265,23 @@ pub enum Kind<M> {
         value: i64,
         range: RangeInclusive<i64>,
         unit: String,
+        tone: Option<Tone>,
+    },
+    Span {
+        minutes: u32,
+        tone: Option<Tone>,
+    },
+    Capsule {
+        fraction: f32,
+        readout: Readout,
+        charging: bool,
+        tone: Option<Tone>,
+    },
+    Forecast {
+        charge: f32,
+        clock: u16,
+        past: Vec<(f32, f32)>,
+        ahead: Option<Ahead>,
         tone: Option<Tone>,
     },
     Alternate {
@@ -481,6 +520,43 @@ pub fn counter<M>(value: i64, range: RangeInclusive<i64>, unit: impl Into<String
         value,
         range,
         unit: unit.into(),
+        tone: None,
+    })
+}
+
+/// A stretch of time, as the host writes one: digits with smaller, lighter units and never a
+/// colon, so it doesn't read as a clock: `1h33`, `42m`, `12h`.
+pub fn span<M>(minutes: u32) -> Node<M> {
+    Node(Kind::Span {
+        minutes,
+        tone: None,
+    })
+}
+
+/// A capsule with no outline, filled to `fraction` (0.0 to 1.0) in its tone, with `readout`
+/// inside; the text is dark where the fill is under it and light where it isn't.
+/// [`.charging(true)`](Node::charging) ripples its edge and gulps, with a bolt after it.
+pub fn capsule<M>(fraction: f32, readout: Readout) -> Node<M> {
+    Node(Kind::Capsule {
+        fraction,
+        readout,
+        charging: false,
+        tone: None,
+    })
+}
+
+/// A chart of a charge over time: the last hour as a line, now, and, with
+/// [`.ahead(..)`](Node::ahead), a fan of where it's heading over the next hours, in its tone.
+/// `charge` is now's (0.0 to 1.0), and `clock` is now's local time, in minutes since midnight;
+/// the host writes the hours under it. [`.past(..)`](Node::past) gives the line. Pressing and
+/// dragging on it lights that moment and reads it out (`15:20 · 16%`); the host does that alone,
+/// with no message to you.
+pub fn forecast<M>(charge: f32, clock: u16) -> Node<M> {
+    Node(Kind::Forecast {
+        charge,
+        clock,
+        past: Vec::new(),
+        ahead: None,
         tone: None,
     })
 }
@@ -1029,6 +1105,32 @@ impl<M> Node<M> {
         self
     }
 
+    /// For a [`forecast`]: what the charge was, as `(minutes ago, charge)`, oldest first, with
+    /// minutes 0 or more and charges 0.0 to 1.0. Where two points are more than a few minutes
+    /// apart, the line breaks. Other nodes ignore it.
+    pub fn past(mut self, points: impl IntoIterator<Item = (f32, f32)>) -> Self {
+        if let Kind::Forecast { past, .. } = &mut self.0 {
+            *past = points.into_iter().collect();
+        }
+        self
+    }
+
+    /// For a [`forecast`]: where it's heading, drawn as a fan from now. Other nodes ignore it.
+    pub fn ahead(mut self, to: Ahead) -> Self {
+        if let Kind::Forecast { ahead, .. } = &mut self.0 {
+            *ahead = Some(to);
+        }
+        self
+    }
+
+    /// For a [`capsule`]: whether it's charging. Other nodes ignore it.
+    pub fn charging(mut self, on: bool) -> Self {
+        if let Kind::Capsule { charging, .. } = &mut self.0 {
+            *charging = on;
+        }
+        self
+    }
+
     fn set_tone(&mut self, new: Tone) {
         match &mut self.0 {
             Kind::Label { tone, .. }
@@ -1038,6 +1140,9 @@ impl<M> Node<M> {
             | Kind::Image { tone, .. }
             | Kind::Sprite { tone, .. }
             | Kind::Counter { tone, .. }
+            | Kind::Span { tone, .. }
+            | Kind::Capsule { tone, .. }
+            | Kind::Forecast { tone, .. }
             | Kind::Meter { tone, .. }
             | Kind::TextInput { tone, .. }
             | Kind::Markdown { tone, .. }
@@ -1158,6 +1263,31 @@ impl<M> Node<M> {
                 value,
                 range,
                 unit,
+                tone,
+            },
+            Kind::Span { minutes, tone } => Kind::Span { minutes, tone },
+            Kind::Capsule {
+                fraction,
+                readout,
+                charging,
+                tone,
+            } => Kind::Capsule {
+                fraction,
+                readout,
+                charging,
+                tone,
+            },
+            Kind::Forecast {
+                charge,
+                clock,
+                past,
+                ahead,
+                tone,
+            } => Kind::Forecast {
+                charge,
+                clock,
+                past,
+                ahead,
                 tone,
             },
             Kind::Alternate {
@@ -1430,6 +1560,9 @@ impl<M> Node<M> {
             | Kind::Image { .. }
             | Kind::Sprite { .. }
             | Kind::Counter { .. }
+            | Kind::Span { .. }
+            | Kind::Capsule { .. }
+            | Kind::Forecast { .. }
             | Kind::Separator
             | Kind::Empty
             | Kind::Fill

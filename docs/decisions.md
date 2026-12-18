@@ -612,7 +612,7 @@ The volume item is now `alternate([icon, counter(volume, 0..=max, "%")], showing
 
 **What:** `Kind::Alternate` gains `hovered: Option<usize>`, set with `.on_hover(index)`. While the pointer is over the item, the alternate shows that option instead of `current`, with the usual fade (D-33). `ui::hover(normal, hovered)` is the short form for two options. A new `Tone::Good` (green) is for healthy or gaining states. With these:
 - `volume` is `alternate([icon, counter], showing_level).on_hover(1)`: the percent on hover as well as after a change.
-- `battery` shows only its icon, `Good` while charging and `Critical` at or below `critical` (10%). Hovering shows the percent. *Superseded:* the icon and the percent side by side.
+- `battery` shows only its icon, `Good` while charging and `Critical` at or below `critical` (10%). Hovering shows the percent. *Superseded:* the icon and the percent side by side. *(The icon is superseded by [D-140](#d-138-the-battery-says-the-time-left): the bar shows a capsule with the time left; hovering still shows the percentage, inside the capsule.)*
 - `clock` shows `hover_format` (default `%b %-d`, `Oct 21`) on hover.
 
 **Why on `alternate`, not a node of its own:** volume needs both "after a change" and "on hover" to show the same counter. As two nested nodes there would be two counters and a pointless fade between them when hover starts during a change. One alternate with one target (`hovered` if hovered, else `current`) keeps a single counter, and a fade reverses mid-way the same way it does for `current`.
@@ -647,9 +647,9 @@ The volume item is now `alternate([icon, counter(volume, 0..=max, "%")], showing
 
 **Status:** proposed (2026-10-12)
 
-**What:** while `Icon::Battery { charging: true }` is on screen, the icon is a liquid being poured. The edge of the charge always ripples gently (0.3 px, 1.2 Hz). Every `BATTERY_GULP_EVERY` (8 s) it gulps `BATTERY_GULPS` (3) times, `BATTERY_GULP` (380 ms) each and a little weaker each time. With every gulp the charge surges 0.5 px toward the nub and the whole icon swells from its middle (12% taller, 6% narrower). The pour replaces the charging bolt, which is gone: the motion and the `Good` tone say "charging" on their own. All of this is in the host (`icon.rs`). The plugin still only says `charging`, so no plugin draws or animates anything. Once charging stops, it asks for no more frames.
+**What:** while `Icon::Battery { charging: true }` is on screen, the icon is a liquid being poured. The edge of the charge always ripples gently (0.3 px, 1.2 Hz). Every `BATTERY_GULP_EVERY` (8 s) it gulps `BATTERY_GULPS` (3) times, `BATTERY_GULP` (380 ms) each and a little weaker each time. With every gulp the charge surges 0.5 px toward the nub and the whole icon swells from its middle (12% taller, 6% narrower). The pour replaces the charging bolt, which is gone: the motion and the `Good` tone say "charging" on their own. *(Superseded by [D-140](#d-138-the-battery-says-the-time-left): the capsule's edge pours the same way, and a bolt sits after the capsule again.)* All of this is in the host (`icon.rs`). The plugin still only says `charging`, so no plugin draws or animates anything. Once charging stops, it asks for no more frames.
 
-**The percent gulps too:** hovering a charging battery shows its percent wrapped in `ui::gulp(content)`, a new word in the vocabulary (`gulp.rs`). The host swells the content from its middle (up to `GULP_SWELL`, 8%) and back, slowly (`GULP`, 700 ms each, against the icon's 380 ms), one gulp after another with no rest, for as long as it's on screen. The swell is only drawn, so the layout doesn't move. Unlike the icon, it follows the compositor's frame clock: it only runs while the pointer is over the battery, so its cost lasts as long as the hover does. Inside an alternate that shows something else, it gets no frames and asks for none.
+**The percent gulps too** *(superseded by [D-140](#d-138-the-battery-says-the-time-left): the hovered percentage is inside the capsule, whose own edge gulps, so the battery no longer uses `ui::gulp`; the primitive stays in the vocabulary)*: hovering a charging battery shows its percent wrapped in `ui::gulp(content)`, a new word in the vocabulary (`gulp.rs`). The host swells the content from its middle (up to `GULP_SWELL`, 8%) and back, slowly (`GULP`, 700 ms each, against the icon's 380 ms), one gulp after another with no rest, for as long as it's on screen. The swell is only drawn, so the layout doesn't move. Unlike the icon, it follows the compositor's frame clock: it only runs while the pointer is over the battery, so its cost lasts as long as the hover does. Inside an alternate that shows something else, it gets no frames and asks for none.
 
 **30 frames a second, not the frame clock:** the animation asks for its next frame `BATTERY_FRAME` (1/30 s) later (`RedrawRequest::At`), not for the compositor's next frame. This is a deliberate exception to "in sync with the compositor's frame clock" ([vision.md](vision.md)), made by the user to keep a never-ending animation cheap. When something else animates, the battery is drawn on those frames too, at its position for that moment.
 
@@ -3203,8 +3203,8 @@ Unplugged from its jack, the default goes back to what it was. A device that dis
 **Status:** accepted (2026-10-23). Amends [D-23](#d-23-core-plugins-depend-only-on-hyprland-and-the-kernel).
 
 **What:** when [ebb](https://github.com/francescomengarelli/ebb) records the machine, the battery widget uses it. ebb's collector (`ebb-collector.service`, a user unit) samples CPU, display, disk, network and programs every 10 s and learns what each costs in watts, how the charger behaves and what you tend to do next. The widget links the `ebb-battery` crate and reads that recording read-only. It shows:
-- **Time left with a range.** ebb simulates many futures, so the hero says `3 h 41 min until empty` with `likely 3 h 02 – 4 h 25` under it. The bar's hover stays the percent alone: with the time it grew too wide. When ebb has too little history, it holds the recent load or the gauge's reading, and the Power tab says which method it used and, dimmed, the kernel's own estimate to compare.
-- **What you seem to be doing**, under the meter: ebb's activity (`firefox · 9 W`, `12 min in, usually 25 min`), with the program's icon.
+- **Time left with a range.** ebb simulates many futures, so the hero says `3 h 41 min until empty` with `likely 3 h 02 – 4 h 25` under it. The bar's hover stays the percent alone: with the time it grew too wide. *(Superseded: the bar shows the time itself, in a capsule ([D-140](#d-138-the-battery-says-the-time-left)), and the popover's "likely …" line is gone, the chart's fan showing the range ([D-141](#d-139-the-battery-popover-shows-the-charge-over-time)).)* When ebb has too little history, it holds the recent load or the gauge's reading, and the Power tab says which method it used and, dimmed, the kernel's own estimate to compare.
+- **What you seem to be doing**, under the meter *(under the chart since [D-141](#d-139-the-battery-popover-shows-the-charge-over-time), which replaced the meter)*: ebb's activity (`firefox · 9 W`, `12 min in, usually 25 min`), with the program's icon.
 - **What draws the power**, in an Apps tab, live while the popover is open. A thread takes two readings of `/proc` and `/sys` 3 s apart and applies ebb's power model (`power_between`), so programs and the display, GPU and baseline each get watts. Until the model has 2 h on battery, programs get their share of a core instead, and a dimmed line says how long until watts. The thread ends when the popover closes.
 - **More power details:** the charger's watts and the drain while suspended.
 
@@ -3333,3 +3333,53 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 **Still open:** the field over the islands only (fewer texels, same passes); the copy at half resolution (one pass less, a little less frost); eave damages its whole surface every frame (wgpu has no incremental present), so Hyprland redraws everything under it.
 
 **Cost:** none: less GPU work, and the backdrop buffer grows only to the islands' extents.
+
+---
+
+## D-140: The battery says the time left
+
+**Status:** proposed (2026-12-18), waiting for the user to try it. Builds on [D-134](#d-134-battery-estimates-learned-by-ebb), which made the time left worth showing.
+
+**Problem:** the bar's battery was an icon, with the percentage only on hover. The percentage is what the machine knows; what you act on is how long you have. Since ebb (D-134) the time is a number worth trusting, and it was two clicks away, in the popover.
+
+**Decision:** the item is a capsule with no outline, its fill the charge, with the time left inside (`ui::capsule`, `Readout::Span`).
+- **Time over percent.** "1h33" says whether to look for a charger; "42%" makes you do the sum.
+- **Units, no colon.** Digits bold, `h` and `m` smaller and lighter: `1h33`, `42m`, `12h` (10 h and over: hours only). A colon would read as the clock beside it.
+- **A capsule, without an outline.** The shape says battery without an icon, and the text splits at the fill's edge, dark on the fill and light on the rest, so 1 % is still readable. The dark ink is the island's background, so the light scheme and glass mirror it.
+- **Charging.** The fill is `Tone::Good`, its edge ripples and gulps as the old icon did, a bolt sits after it, and the time counts to the charge limit (or full).
+- **Falls back to the percentage** (`39%`) when there is no time to give: full, held at the limit, unknown state, an estimate of 0 minutes, or beyond ebb's horizon. Hovering shows the percentage.
+
+**Alternatives** (mockups A to F; D is this):
+- **A, ink split, percentage inside:** the same capsule, but the percentage says what the machine knows, not what you do about it.
+- **B, a small capsule with the percentage beside it:** two things side by side, wider, and the fill too small to read at a glance.
+- **C, digits that fill up, no capsule:** nothing says battery, so it reads as a number among numbers.
+- **E, a tiny capsule with "1h 33m" beside it:** wider again, and the space inside the shape unused.
+- **F, a ring that empties, with the time:** a ring is the shape of a timer or a progress, not a battery, and it crowds the 30 px island.
+
+**Width.** The old icon was 24 px (`BATTERY_ICON_WIDTH`). The capsule is as wide as its text plus `CAPSULE_PAD` at each end: 31 px for `42m`, 35 px for `1h33`, 29 px for `12h`, 31 px for `39%`, 37 px for `100%`. Since the item is an alternate with the percentage on hover, it keeps room for the wider of the two, so it's 7 to 13 px wider than the icon, and a 16 px bolt more while charging. D-134 kept the time out of the bar because the icon with the time beside it grew too wide, about twice the icon. Inside the capsule the time takes the icon's place instead of sitting beside it, so it costs a few pixels, not a second item, and those few pixels now say how long you have.
+
+**Cost:** no dependency. The capsule caches its still drawing like the old icon, so nothing draws at rest. While charging, the ripple redraws the capsule at 30 fps like the old icon (D-37); its text is drawn as a path only while a gulp swells it or its island squishes it, the shaped paragraphs otherwise. Measured on Asahi (aarch64, release, both renderers built in, run on tiny-skia), clock + battery with ebb recording, against c610158 (before this branch), alternating runs in one session, each after a 10 s warm-up:
+- Binary: 24,292,064 → 24,357,600 bytes (+64 KiB, with D-141's chart).
+- RSS: ~22.6 → ~22.9 MB, and ~20.0 → ~20.4 MB in a later pair: +0.3 MB.
+- CPU while charging: 196, 216 and 407 ticks (60, 60, 120 s) before, 279, 262 and 585 after: ~3.4 % → ~4.6 % of a core, about 1.2 points more for as long as it charges. Not looked into yet; likely suspects are the wider shape poured each frame and the text written in two clipped layers each frame.
+- Idle CPU on battery: not measured, the machine was charging throughout. The capsule caches its still drawing, so at rest it draws nothing, as the icon did.
+
+## D-141: The battery popover shows the charge over time
+
+**Status:** proposed (2026-12-18), waiting for the user to try it. Builds on [D-140](#d-138-the-battery-says-the-time-left). Supersedes [D-134](#d-134-battery-estimates-learned-by-ebb)'s "likely …" line and the battery's meter.
+
+**Problem:** the popover led with the percentage, as a counter over a meter, and put the time left in a line beside it with ebb's range (`likely 3 h 02 – 4 h 25`) under it. Once the bar says the time (D-140), the popover repeating the percentage first says less than the bar does, and a range written as two durations makes you do the sums the bar spares you.
+
+**Decision:**
+- **The header leads with the time.** Left, the time left large (`display(span(minutes))`, `1h33`, in the battery's tone), with a dim line under it saying what it's until and when: `until empty, around 15:46`, or charging `until 80%, around 15:24` (`until full` without a limit). Across from it, the percentage and, dim under it, the power (`40.2 W`; charging `38.0 W in`). With no time to give (the cases in D-140), the percentage counter and the state as before; past ebb's horizon the state says `Over 2 days`, never the kernel's time.
+- **A chart replaces the meter** (`ui::forecast`, `forecast.rs`): from an hour ago to 2 h 30 ahead, 0 to 100 % up the side. The past is a line in the tone, filled faintly under it and broken where the samples stop (a suspend); now is a hairline and a dot; ahead, a fan from now to where ebb's low, median and high estimates reach the target (0 %, or the limit while charging), the median dashed, clipped at the chart's end. The hours are written under it, wrapping at midnight.
+- **The fan's foot is the range,** so the "likely …" line is dropped: emptying, the 0 % line is lit from the soonest to the latest time. Without ebb's range (the kernel's time, or ebb holding the load or the gauge) the fan is a single line. The range is ebb's only when the median is ebb's too.
+- **Straight lines to ebb's quantile times.** ebb gives three times, not three trajectories, so the fan draws straight lines from now to each. A curve would claim a shape ebb doesn't know.
+- **The scrub is the host's.** Pressing or dragging on the chart (a finger or the pointer) lights that minute with a column of light, a dot on the line and a readout above it, `15:20 · 16%`, with the range ahead while emptying (`9–21%`). Let go, the light fades on `ALTERNATE_FADE`. The host does it alone: the plugin gets no messages, and the header doesn't follow the scrub. At rest the chart is drawn once and cached; it redraws only while the light shows.
+- **The past is ebb's recording.** `Local::history` (ebb 0.3.1) gives the displayed charge from an hour ago, read by a thread (`eave-battery-history`) that exists only while the popover is open and the forecast is ebb's: once on opening, then every 60 s. It passes the newest point of each minute to the chart (at most 60), and the chart breaks the line where the points are more than 3 minutes apart, so a suspend is a gap and not a slope. The kernel counts the charge in whole percent, a step every few minutes, so the host averages each point over 5 minutes either side (`FORECAST_SMOOTH`), the window shrinking near a run's ends so they stay put: the line shows the slope, not the steps (the user found the raw line jittery). No ring buffer in eave: the recording is already there, survives a restart of the bar, and costs one short query a minute. Closing the popover drops the thread (within a minute) and the points.
+
+**Alternatives:** keeping the meter with the range written out (D-134), which leaves the range as two durations to compare and says nothing about when the battery runs out. The design is panel B of D-140's mockups.
+
+**Cost:** no dependency. Nothing draws at rest; the scrub costs frames only while the hand is on the chart and for the fade after. Measured with D-140, in the same build: span, capsule and forecast together add 64 KiB of binary (24,292,064 → 24,357,600 bytes), and the bar's RSS with the popover closed grows ~0.3 MB. The popover open and scrubbing wasn't measured: it needs a hand on it.
+
+The last hour (ebb 0.3.1's `history`), Asahi, release, tiny-skia, clock + battery with ebb recording, on battery, three alternating runs each after a 10 s warm-up, popover closed: binary 24,357,600 → 24,423,152 bytes (+64 KiB); RSS 22.8, 22.8, 23.0 MB before and 22.8, 22.9, 22.9 MB after (unchanged); CPU 2, 1, 1 ticks before and 2, 1, 2 after in 60 s (idle, unchanged). The thread runs only with the popover open, so closed it costs nothing. Open for two minutes wasn't measured: it needs a hand on the bar.
