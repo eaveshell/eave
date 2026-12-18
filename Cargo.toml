@@ -42,7 +42,7 @@ eave = { path = "crates/eave", version = "0.1.0" }
 eave-dbus = { path = "crates/eave-dbus", version = "0.1.3" }
 eave-bluez = { path = "crates/eave-bluez", version = "0.1.0" }
 eave-pulse = { path = "crates/eave-pulse", version = "0.1.1" }
-eave-hyprland = { path = "crates/eave-hyprland", version = "0.2.2" }
+eave-hyprland = { path = "crates/eave-hyprland", version = "0.2.3" }
 eave-iwd = { path = "crates/eave-iwd", version = "0.1.1" }
 eave-mpris = { path = "crates/eave-mpris", version = "0.1.0" }
 eave-net = { path = "crates/eave-net", version = "0.1.0" }
