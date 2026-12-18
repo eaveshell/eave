@@ -16,6 +16,8 @@ pkgbase = eave
 	depends = gcc-libs
 	depends = glibc
 	optdepends = libnotify: notify-send when a rebuild fails
+	optdepends = asahi-bless: Reboot to macOS on Apple Silicon
+	optdepends = efibootmgr: rebooting into a firmware boot entry
 	source = eave-0.1.0.tar.gz::https://github.com/eaveshell/eave/archive/v0.1.0.tar.gz
 	sha256sums = SKIP
 
