@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use iced::alignment::Vertical;
 use iced::widget::canvas::{self, Frame, Geometry, Program};
-use iced::{Color, Font, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, mouse, window};
+use iced::{Color, Font, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
 
 use crate::spring::{FADE, MAX_FRAME, MORPH, Spring};
 use crate::squircle::squircle;
@@ -127,7 +127,7 @@ impl<Message> Program<Message> for Panel {
         _cursor: mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
         // Every frame starts with this, after the view is rebuilt, so the targets are current.
-        let iced::Event::Window(window::Event::RedrawRequested(now)) = event else {
+        let Some(now) = &crate::shown::frame(event) else {
             return None;
         };
         let size = if self.hidden { PILL } else { self.size() };

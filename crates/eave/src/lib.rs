@@ -40,6 +40,7 @@ mod pip;
 mod pour;
 mod press;
 mod shortcut;
+mod shown;
 mod slider;
 mod slot;
 mod snapshot;

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
 use iced::widget::image;
-use iced::{Element, Event, Length, Rectangle, Size, window};
+use iced::{Element, Event, Length, Rectangle, Size};
 
 use crate::{squish, theme};
 
@@ -145,7 +145,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Sprite {
         shell: &mut Shell<'_, M>,
         _viewport: &Rectangle,
     ) {
-        let Event::Window(window::Event::RedrawRequested(now)) = event else {
+        let Some(now) = &crate::shown::frame(event) else {
             return;
         };
         let state = tree.state.downcast_mut::<State>();

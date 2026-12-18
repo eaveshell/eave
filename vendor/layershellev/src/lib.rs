@@ -117,6 +117,7 @@ pub use waycrate_xkbkeycode::xkb_keyboard;
 
 pub mod dpi;
 mod events;
+mod clock;
 mod seat;
 mod strtoshape;
 use events::DispatchMessageInner;
@@ -140,6 +141,8 @@ static SURFACES: std::sync::Mutex<Vec<(id::Id, WlSurface)>> = std::sync::Mutex::
 pub fn layer_surfaces() -> Vec<(id::Id, WlSurface)> {
     SURFACES.lock().map(|list| list.clone()).unwrap_or_default()
 }
+
+pub use clock::frame_shown;
 
 pub use events::{
     AxisScroll, DispatchMessage, Ime, LayerShellEvent, ReturnData, XdgInfoChangedType,
@@ -211,6 +214,10 @@ use wayland_protocols::wp::input_method::zv1::client::{
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
     zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
+};
+use wayland_protocols::wp::presentation_time::client::{
+    wp_presentation::{self, WpPresentation},
+    wp_presentation_feedback::{self, WpPresentationFeedback},
 };
 use wayland_protocols::wp::viewporter::client::{
     wp_viewport::WpViewport, wp_viewporter::WpViewporter,
@@ -475,6 +482,7 @@ impl<T> WindowStateUnitBuilder<T> {
                 request_flag: Default::default(),
                 present_available_state: Default::default(),
                 in_flight: 0,
+                clock: clock::FrameClock::default(),
                 resize: Default::default(),
             },
         }
@@ -572,6 +580,8 @@ pub struct WindowStateUnit<T> {
     in_flight: u8,
     /// eave patch: a size asked for with `set_size`, sent with the next frame drawn at it.
     resize: std::cell::Cell<Option<(u32, u32)>>,
+    /// eave patch: the screen's beat, and which refresh the last frame drawn takes.
+    clock: clock::FrameClock,
 }
 
 impl<T> WindowStateUnit<T> {
@@ -991,6 +1001,9 @@ pub struct WindowState<T> {
     cursor_manager: Option<WpCursorShapeManagerV1>,
     viewporter: Option<WpViewporter>,
     fractional_scale_manager: Option<WpFractionalScaleManagerV1>,
+    /// eave patch: presentation times, and whether they're on the monotonic clock `Instant` is.
+    presentation: Option<WpPresentation>,
+    presentation_monotonic: bool,
     globals: Option<GlobalList>,
 
     // background
@@ -1552,6 +1565,8 @@ impl<T> Default for WindowState<T> {
             wmbase: None,
             cursor_manager: None,
             viewporter: None,
+            presentation: None,
+            presentation_monotonic: false,
             xdg_output_manager: None,
             globals: None,
             fractional_scale_manager: None,
@@ -2186,6 +2201,47 @@ delegate_noop!(@<T> WindowState<T>: ignore WpCursorShapeManagerV1);
 delegate_noop!(@<T> WindowState<T>: ignore WpCursorShapeDeviceV1);
 
 delegate_noop!(@<T> WindowState<T>: ignore WpViewporter);
+
+// eave patch: presentation times, for the frame clock.
+impl<T> Dispatch<WpPresentation, ()> for WindowState<T> {
+    fn event(
+        state: &mut Self,
+        _proxy: &WpPresentation,
+        event: wp_presentation::Event,
+        _data: &(),
+        _conn: &Connection,
+        _qhandle: &QueueHandle<Self>,
+    ) {
+        if let wp_presentation::Event::ClockId { clk_id } = event {
+            state.presentation_monotonic = clk_id == clock::MONOTONIC;
+        }
+    }
+}
+
+impl<T> Dispatch<WpPresentationFeedback, id::Id> for WindowState<T> {
+    fn event(
+        state: &mut Self,
+        _proxy: &WpPresentationFeedback,
+        event: wp_presentation_feedback::Event,
+        data: &id::Id,
+        _conn: &Connection,
+        _qhandle: &QueueHandle<Self>,
+    ) {
+        if let wp_presentation_feedback::Event::Presented {
+            tv_sec_hi,
+            tv_sec_lo,
+            tv_nsec,
+            refresh,
+            ..
+        } = event
+            && state.presentation_monotonic
+            && let Some(at) = clock::instant((u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo), tv_nsec)
+            && let Some(unit) = state.get_mut_unit_with_id(*data)
+        {
+            unit.clock.presented(at, Duration::from_nanos(refresh.into()));
+        }
+    }
+}
 delegate_noop!(@<T> WindowState<T>: ignore WpViewport);
 
 delegate_noop!(@<T> WindowState<T>: ignore ZwpVirtualKeyboardV1);
@@ -2308,6 +2364,8 @@ impl<T: 'static> WindowState<T> {
         self.pointer_gestures = globals
             .bind::<ZwpPointerGesturesV1, _, _>(&qh, 3..=3, ())
             .ok();
+        // eave patch: when frames are shown, for the frame clock.
+        self.presentation = globals.bind::<WpPresentation, _, _>(&qh, 1..=1, ()).ok();
         event_queue.blocking_dispatch(&mut self)?; // then make a dispatch
 
         // do the step before, you get empty list
@@ -3112,6 +3170,12 @@ impl<T: 'static> WindowState<T> {
                     continue;
                 }
                 if unit.take_present_slot() {
+                    // eave patch: when this frame is shown, for the frames after it; and when
+                    // it will be, for what it draws.
+                    if let Some(presentation) = &window_state.presentation {
+                        presentation.feedback(&unit.wl_surface, &unit.qh, unit.id);
+                    }
+                    clock::set_shown(Some(unit.clock.next(Instant::now())));
                     // eave patch: sent now, the frame drawn below commits it with its buffer.
                     unit.take_resize();
                     let (width, height) = unit.size;
@@ -3148,6 +3212,7 @@ impl<T: 'static> WindowState<T> {
                         Some(unit_id),
                     );
                     window_state.units[idx].reset_present_slot();
+                    clock::set_shown(None);
                 }
             }
 
@@ -3382,4 +3447,4 @@ fn set_cursor_shape<T: 'static>(
 
 /// eave patch: how many frames may wait on the compositor at once. Upstream waits for each
 /// frame's callback before starting the next (1), so drawing and compositing never overlap.
-const FRAMES_AHEAD: u8 = 2;
+pub(crate) const FRAMES_AHEAD: u8 = 2;

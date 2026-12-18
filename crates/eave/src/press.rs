@@ -15,7 +15,7 @@ use std::time::Instant;
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer};
 use iced::touch;
-use iced::{Element, Event, Length, Point, Rectangle, Size, Transformation, Vector, window};
+use iced::{Element, Event, Length, Point, Rectangle, Size, Transformation, Vector};
 
 use crate::glass::frame::{self, Relief, Shape};
 use crate::spring::{FADE, HAND, MAX_FRAME, Spring};
@@ -369,7 +369,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Press<'_, M> {
         } else if released && state.held {
             state.up(cursor.is_over(bounds));
             shell.request_redraw();
-        } else if let Event::Window(window::Event::RedrawRequested(now)) = event
+        } else if let Some(now) = &crate::shown::frame(event)
             && state.step(*now)
         {
             shell.request_redraw();

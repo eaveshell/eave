@@ -7,7 +7,7 @@
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer};
 use iced::widget::Space;
-use iced::{Element, Event, Length, Padding, Rectangle, Size, Vector, window};
+use iced::{Element, Event, Length, Padding, Rectangle, Size, Vector};
 
 use crate::handover::Handover;
 use crate::island;
@@ -202,7 +202,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Steps<'_, M> {
         shell: &mut Shell<'_, M>,
         viewport: &Rectangle,
     ) {
-        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+        if let Some(now) = &crate::shown::frame(event) {
             let state = tree.state.downcast_mut::<State>();
             if state.handover.step(*now) {
                 shell.request_redraw();

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, renderer};
-use iced::{Border, Element, Event, Length, Point, Rectangle, Size, Vector, window};
+use iced::{Border, Element, Event, Length, Point, Rectangle, Size, Vector};
 
 use crate::glass::frame::{self, Relief, Shape};
 use crate::spring::{Feel, MAX_FRAME, MORPH, Spring};
@@ -256,7 +256,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Switcher<'_, M> {
             );
         }
         // Every frame starts with this event, after layout, so the target is current.
-        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+        if let Some(now) = &crate::shown::frame(event) {
             let target = self.target(layout);
             if tree.state.downcast_mut::<Motion>().step(target, *now) {
                 shell.request_redraw();

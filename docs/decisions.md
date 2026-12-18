@@ -3294,6 +3294,48 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 
 **Cost:** no dependency. At most a frame of delay on each resize, and one extra frame drawn when the configure comes.
 
+---
+
+## D-138: Animations step to when a frame is shown, and a stall the bar knows of is a pause
+
+**Status:** accepted (2026-12-18). The user found the stutter on opening a popover fixed. Amends [D-128](#d-128-the-surface-grows-once-and-two-frames-may-be-in-flight) (a fourth patch in `vendor/layershellev`), and does its "doing it properly" for the EGL swap interval.
+
+**Problem:** the user found animations stuttering, below 30 fps by eye. A test bar with the user's config, next to theirs, timed every frame on Asahi at 120 Hz (dark theme; opening and closing the clock's popover ten times). Most frames made the next refresh, so the frame rate wasn't the problem. Two others were:
+- **Uneven steps.** Every animation stepped by the time between the starts of two frames (`RedrawRequested`'s `Instant::now()`). Frames start unevenly: right after a frame callback, or, with two in flight (D-128), right after the last commit. The screen shows them a refresh apart all the same. Only 24% of the island's steps were one refresh (8.2–8.45 ms); the rest were things like 13.6 then 6.5, or 15.8 then 1.9, shown 8.3 ms apart. What's drawn moved unevenly while every frame was on time.
+- **A stall where each popover sets off.** On the frames it opens on, the island takes its crossing pictures (D-124, tiny-skia on the UI thread: 3.5–27 ms for the clock's panel), D-137 waits for the frames in flight, and the surface grows: Vulkan makes its swapchain again at 3024×1964 (8–21 ms) and the first frame at that size takes up to 18 ms more. Together 30–45 ms, then the morph jumped by all of it.
+
+**Decision:**
+- **A frame clock** (`vendor/layershellev/src/clock.rs`, marked `eave patch`). layershellev binds `wp_presentation` and asks for feedback on each frame. From when frames were shown it knows the screen's beat and its phase, and says when a frame started now will be shown: the next beat, never the one the last frame drawn takes, and never more than `FRAMES_AHEAD` beats ahead. `layershellev::frame_shown()` gives it while the frame is drawn. eave's widgets step to `shown::at(now)` instead of the time the frame started. Without presentation times it's the time the frame started, as before.
+- **Asahi's beat isn't always the refresh.** Presentation times there come on half refreshes: a compositor a little late for one refresh shows the frame half a refresh later, and runs of frames come 12.5 ms apart. So the beat is how far apart the last two frames were shown, rounded to half refreshes, when that's one refresh or one and a half; more is frames skipped, and the beat goes back to the refresh. Within a millisecond of the beat, the phase is kept: presentation times wobble by a fraction of a millisecond.
+- **A known stall is a pause.** The island marks the frame it takes pictures on, and the frame drawn at a new size (`Resized` comes in the same update, before the frame is drawn). The step after either covers one frame (`STALLED_FRAME`, 8.3 ms), not the stall. Both come as the shape sets off, so the pause reads as a moment's latency, not a jump.
+- **Measured:** the island's steps that were exactly a refresh went from 24% to 87%. Of the rest, nearly all were 12.5 or 16.7 ms, how far apart the screen showed those frames. Over the open, the stall's steps were cut to 8.3 ms.
+
+**Not done here:**
+- **The stall itself.** It's still there, as latency on opening. The pictures could be taken smaller or ahead, and the surface could grow on the press, before the click opens anything.
+- **Glass.** With `theme = "glass"`, half the frames of a morph are shown 12.5 ms apart: Hyprland is late. hypr-eave copies, frosts and draws the glass over the whole surface, which is as tall as the screen while a popover is out. Done in [D-139](#d-139-the-glass-works-only-around-the-islands).
+
+**Cost:** no new dependency: `rustix` (already in the tree) gets the `time` feature in layershellev, to read the monotonic clock presentation times are on. One `wp_presentation_feedback` per frame drawn.
+
+---
+
+## D-139: The glass works only around the islands
+
+**Status:** accepted (2026-12-18). The user found glass morphs smooth on their own bar, together with `depth = 2` in their config. Amends [D-112](#d-112-glass-drawn-by-a-hyprland-plugin-that-eave-tells-whats-glass) and does part of D-119's item 3 in another way.
+
+**Problem:** with `theme = "glass"`, a popover's morph ran at 80–120 fps unevenly: on Asahi, frames Hyprland is late for are shown half a refresh later, and 60–80% of them were (the dark theme: ~8%). hypr-eave copied, frosted and keyed the glass over the whole surface, and damaged all of it, and while anything is out of the bar the surface is as tall as the screen (D-128): a 3024×1964 copy each frame, mostly empty.
+
+**Decision:** `glassArea` is where the glass can be drawn: each region eave said, as far as an island may wobble past it (`ISLAND_MARGIN`). The backdrop is copied around its extents (plus the glass's reach), the key is drawn over them, and only it is damaged and remembered as drawn. The field is still the whole surface's.
+
+**Measured** (the user's bar morphing its clock popover, a test bar reading presentation times, Asahi at 120 Hz): frames shown a refresh apart went from 18–26% to 35–41%. GPU timer queries per glass job per frame: frost 1.5–2.3 ms (7 passes at `depth = 4`), field 1.1–1.5 ms (3 passes), key ~0.5 ms. Halving the area barely moved them: on Asahi each pass costs ~0.2–0.3 ms however small. So the rest is the number of passes, and `depth` is the user's lever: `depth = 2` frosts in 3 passes instead of 7.
+
+**Turned down:** reusing the frost while nothing under the bar changes. It's the biggest saving left, but knowing that needs hooking Hyprland's damage functions, and the user doesn't want the plugin hooking Hyprland's internals.
+
+**Still open:** the field over the islands only (fewer texels, same passes); the copy at half resolution (one pass less, a little less frost); eave damages its whole surface every frame (wgpu has no incremental present), so Hyprland redraws everything under it.
+
+**Cost:** none: less GPU work, and the backdrop buffer grows only to the islands' extents.
+
+---
+
 ## D-140: The battery says the time left
 
 **Status:** proposed (2026-12-18), waiting for the user to try it. Builds on [D-134](#d-134-battery-estimates-learned-by-ebb), which made the time left worth showing.

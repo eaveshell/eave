@@ -106,6 +106,10 @@ pub(crate) const MAKE_WAY: Feel = Feel::new(theme::MAKE_WAY_RESPONSE, theme::FAD
 
 /// The longest step a single frame may take.
 pub(crate) const MAX_FRAME: Duration = Duration::from_millis(50);
+
+/// The step after a frame that stalled on something known, like pictures taken or the surface
+/// made again: one refresh at 120 Hz.
+pub(crate) const STALLED_FRAME: Duration = Duration::from_micros(8_333);
 /// Springs are integrated in steps no longer than this, so they stay stable at any frame rate.
 pub(crate) const SUBSTEP: f32 = 1.0 / 480.0;
 /// Close enough to the target, and slow enough, to stop: well under a physical pixel, or a

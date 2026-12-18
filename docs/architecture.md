@@ -198,6 +198,7 @@ crates/eave/               the host, as a library (`eave::run`) plus the default
   src/field.rs             text field box, its focus on appearing, and the focus query popovers use
   src/clip.rs              a line of text cut at its room, fading at the end
   src/ease.rs              a number eased to each new value on the frame clock
+  src/shown.rs             when the frame being drawn will be shown: the time animations step to (D-138)
 crates/eave-build/         builds the widgets config.toml uses, installs and restarts; `update`, `check`, `init`
 crates/eave-dbus/          service: shared system and session buses, snapshot-on-PropertiesChanged watcher; systemd units
 crates/eave-mpris/         service: MPRIS media players on the session bus, and their controls

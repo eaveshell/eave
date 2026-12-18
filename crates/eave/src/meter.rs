@@ -3,7 +3,7 @@
 
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
-use iced::{Border, Color, Element, Event, Length, Point, Rectangle, Size, window};
+use iced::{Border, Color, Element, Event, Length, Point, Rectangle, Size};
 
 use crate::ease::Ease;
 use crate::theme;
@@ -122,7 +122,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Meter {
         shell: &mut Shell<'_, M>,
         _viewport: &Rectangle,
     ) {
-        if let Event::Window(window::Event::RedrawRequested(now)) = event
+        if let Some(now) = &crate::shown::frame(event)
             && tree
                 .state
                 .downcast_mut::<Ease>()

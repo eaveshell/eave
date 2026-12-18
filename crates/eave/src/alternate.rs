@@ -26,7 +26,7 @@ use std::time::Instant;
 use iced::advanced::Renderer as _;
 use iced::advanced::widget::{Id, Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
-use iced::{Element, Event, Length, Point, Rectangle, Size, Vector, window};
+use iced::{Element, Event, Length, Point, Rectangle, Size, Vector};
 
 use crate::handover::Handover;
 use crate::island;
@@ -416,7 +416,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Alternate<'_, M> {
         shell: &mut Shell<'_, M>,
         viewport: &Rectangle,
     ) {
-        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+        if let Some(now) = &crate::shown::frame(event) {
             let target = self.hovered.unwrap_or(self.current);
             let state = tree.state.downcast_mut::<State>();
             if state.resting.is_some() {

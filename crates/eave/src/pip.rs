@@ -11,9 +11,7 @@ use iced::advanced::text::{Alignment, Paragraph as _};
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer, text};
 use iced::widget::canvas::{self, Frame, Path};
-use iced::{
-    Color, Element, Event, Length, Pixels, Point, Rectangle, Size, Vector, alignment, window,
-};
+use iced::{Color, Element, Event, Length, Pixels, Point, Rectangle, Size, Vector, alignment};
 
 use eave_api::ui::Tone;
 
@@ -239,7 +237,7 @@ impl<M> Widget<M, iced::Theme, iced::Renderer> for Pip<'_, M> {
         shell: &mut Shell<'_, M>,
         viewport: &Rectangle,
     ) {
-        if let Event::Window(window::Event::RedrawRequested(now)) = event
+        if let Some(now) = &crate::shown::frame(event)
             && tree.state.downcast_mut::<State>().step(*now)
         {
             shell.request_redraw();

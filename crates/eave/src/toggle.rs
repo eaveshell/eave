@@ -125,11 +125,11 @@ impl<M: Clone> Widget<M, iced::Theme, iced::Renderer> for Toggle<M> {
                 shell.publish(self.on_toggle.clone());
                 shell.capture_event();
             }
-            Event::Window(window::Event::RedrawRequested(now))
+            Event::Window(window::Event::RedrawRequested(drawn))
                 if tree
                     .state
                     .downcast_mut::<Ease>()
-                    .step(*now, theme::TOGGLE_SLIDE) =>
+                    .step(crate::shown::at(*drawn), theme::TOGGLE_SLIDE) =>
             {
                 shell.request_redraw();
             }
