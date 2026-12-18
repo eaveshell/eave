@@ -17,6 +17,7 @@ use eave_api::{Effect, Registry, Subscription, Task, Widget};
 use serde::Deserialize;
 
 mod apps;
+mod history;
 mod learned;
 mod notify;
 mod sysfs;
@@ -120,6 +121,8 @@ pub struct Battery {
     open: bool,
     /// What draws the power, since the popover opened.
     apps: Option<Apps>,
+    /// The charge over the last hour, as (minutes ago, 0 to 1), from ebb's recording.
+    past: Vec<(f32, f32)>,
 }
 
 #[derive(Debug, Clone)]
@@ -132,6 +135,7 @@ pub enum Message {
     Opened,
     Closed,
     Apps(Apps),
+    History(Vec<(f32, f32)>),
 }
 
 /// A notification to send or take away.
@@ -160,6 +164,7 @@ impl Widget for Battery {
             plugged: None,
             open: false,
             apps: None,
+            past: Vec::new(),
         };
         (battery, Task::none())
     }
@@ -190,11 +195,18 @@ impl Widget for Battery {
             Message::Closed => {
                 self.open = false;
                 self.apps = None;
+                self.past.clear();
                 Effect::none()
             }
             Message::Apps(apps) => {
                 if self.open {
                     self.apps = Some(apps);
+                }
+                Effect::none()
+            }
+            Message::History(past) => {
+                if self.open {
+                    self.past = past;
                 }
                 Effect::none()
             }
@@ -205,7 +217,11 @@ impl Widget for Battery {
         let reading = Subscription::run(sysfs::watch).map(Message::Read);
         // Only with ebb, and only while someone looks.
         if self.open && self.reading.forecast.is_some() {
-            Subscription::batch([reading, Subscription::run(apps::watch).map(Message::Apps)])
+            Subscription::batch([
+                reading,
+                Subscription::run(apps::watch).map(Message::Apps),
+                Subscription::run(history::watch).map(Message::History),
+            ])
         } else {
             reading
         }
@@ -232,7 +248,9 @@ impl Widget for Battery {
         let reading = &self.reading;
         // Once, so the header and the chart agree on the minute.
         let clock = clock_now();
-        let mut chart = ui::forecast(self.fraction(), clock).tone(self.tone());
+        let mut chart = ui::forecast(self.fraction(), clock)
+            .tone(self.tone())
+            .past(self.past.iter().copied());
         if let Some(ahead) = self.ahead() {
             chart = chart.ahead(ahead);
         }
