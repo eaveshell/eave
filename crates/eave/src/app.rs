@@ -4,7 +4,7 @@
 //! the screen's edge into a panel the same way, while there are any. The dormer, the search
 //! dialog for widgets' actions, drops out of the top of the screen the same way too (D-84). So do
 //! widgets' dialogs, which come out of whatever was acted on to open them (D-90). A widget's pick
-//! covers the whole screen with the picker, on the same surface (D-138).
+//! covers the whole screen with the picker, on the same surface (D-142).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -108,7 +108,7 @@ pub struct Bar {
     touched: Option<Touched>,
     /// A widget's pick, while the screen it's on is looked into: whose, and the pick.
     asked_pick: Option<(u64, Pick<AnyMessage>)>,
-    /// The picker, from when its screen is known until its answer is sent (D-138).
+    /// The picker, from when its screen is known until its answer is sent (D-142).
     picking: Option<Picking>,
     /// What's been said about the dormer's keys, so it's said once.
     warned: Vec<String>,
@@ -249,7 +249,7 @@ struct Popover {
     rect: Option<Rectangle>,
 }
 
-/// A widget's pick on screen (D-138).
+/// A widget's pick on screen (D-142).
 struct Picking {
     /// The id of the instance that asked.
     instance: u64,
@@ -1057,7 +1057,7 @@ impl Bar {
         });
     }
 
-    /// Asks where the picker opens for `id`'s pick (D-138). There's one at a time: another, asked
+    /// Asks where the picker opens for `id`'s pick (D-142). There's one at a time: another, asked
     /// for while one is open or on its way, is answered `None` at once.
     fn ask_pick(&mut self, id: u64, pick: Pick<AnyMessage>) -> Task<Message> {
         if self.picking.is_some() || self.asked_pick.is_some() || self.toast_window().is_none() {
@@ -3040,7 +3040,7 @@ pub fn view(bar: &Bar, window: window::Id) -> Element<'_, Message> {
         bar.toast_window() == Some(window),
         picker.is_some(),
     );
-    // Over everything, popovers included, while it's there (D-138).
+    // Over everything, popovers included, while it's there (D-142).
     let picker = match picker {
         Some(picking) => {
             let [top, _, bottom, left] = bar.screen.inset;

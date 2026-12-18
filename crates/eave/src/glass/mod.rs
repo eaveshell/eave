@@ -35,7 +35,7 @@ pub struct Present {
     /// Whether this is the first bar's frame: the one with glass. Records are gathered for every
     /// bar's frame alike, and the others' are dropped, so they can't land on its glass.
     primary: bool,
-    /// Whether the picker covers the islands (D-138): none of them is glass then.
+    /// Whether the picker covers the islands (D-142): none of them is glass then.
     covered: bool,
 }
 

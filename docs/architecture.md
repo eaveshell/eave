@@ -113,7 +113,7 @@ A widget's dialog is its panel in the middle of the screen ([D-90](decisions.md)
 
 ## The picker
 
-A widget's `Effect::pick` is a selection drawn over the screen ([D-138](decisions.md)):
+A widget's `Effect::pick` is a selection drawn over the screen ([D-142](decisions.md)):
 
 1. `Bar::handle` takes the pick off the effect (`take_pick`) before the rest is split. If a picker is open or already asked for, or there is no surface, it's answered `None` at once. Otherwise `pick_scene` asks Hyprland for the monitors and clients off the UI thread, and `Pick(Ready(scene))` brings the bar's own output (`bar_monitor`: by name, else the focused one) with its windows.
 2. `Ready` closes the popover, the dormer and the dialog, and builds a `pick::Picker` (the modes, the drag, the window under the pointer, the options, all without iced) with the frame of that output as an `image::Handle` that shares the frame's bytes.
@@ -178,8 +178,8 @@ crates/eave/               the host, as a library (`eave::run`) plus the default
   src/apps.rs              app icons: desktop entry → icon theme → 32 px bitmap, off the UI thread
   src/cover.rs             covers: a file or https URL → cropped, rounded 32 and 256 px bitmaps, off the UI thread
   src/dialog.rs            a widget's dialog: what turns into it, and what was last acted on
-  src/pick.rs              the picker's state: modes, drags, the window under the pointer, the answer (D-138)
-  src/pick_view.rs         the picker on screen: the frozen frame, veil, outline, readout and toolbar (D-138)
+  src/pick.rs              the picker's state: modes, drags, the window under the pointer, the answer (D-142)
+  src/pick_view.rs         the picker on screen: the frozen frame, veil, outline, readout and toolbar (D-142)
   src/dormer.rs            the dormer's list: what widgets offer, ranked for what's typed, the selection and recent picks
   src/pour.rs              how the dormer's drop flows out of the notch's bottom: the smooth union of the two, row by row
   src/theme.rs             every color, size and font

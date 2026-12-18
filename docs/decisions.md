@@ -3296,7 +3296,7 @@ The Makefile doesn't trust file times for this: pacman keeps the times the packa
 
 ---
 
-## D-138: The picker
+## D-142: The picker
 
 **Status:** proposed (2026-12-18), waiting for the user to try it with the eave-capture plugin.
 

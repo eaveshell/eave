@@ -1,4 +1,4 @@
-//! The picker on screen (D-138): the output's frozen frame filling the bar's surface, a veil over
+//! The picker on screen (D-142): the output's frozen frame filling the bar's surface, a veil over
 //! it with the selection, or the window under the pointer, left clear, a line round that and its
 //! size, and an island at the bottom with the modes and the options. It fades in as it opens.
 

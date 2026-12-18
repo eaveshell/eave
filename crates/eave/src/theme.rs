@@ -439,7 +439,7 @@ pub const FIELD_HEIGHT: f32 = 34.0;
 pub const MARK_SIZE: f32 = 28.0;
 pub const MARK_RING: f32 = 1.5;
 pub const GRID_ROW: f32 = 32.0;
-/// The picker (D-138): the line round what's picked, and how far its island sits above the
+/// The picker (D-142): the line round what's picked, and how far its island sits above the
 /// screen's bottom.
 pub const PICK_OUTLINE: f32 = 1.5;
 pub const PICK_TOOLBAR_LIFT: f32 = 24.0;
