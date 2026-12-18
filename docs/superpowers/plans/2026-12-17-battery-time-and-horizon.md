@@ -27,7 +27,7 @@
 - Nothing draws at rest: the capsule caches its still drawing like `icon.rs`'s `Glyph`; the chart redraws only while scrubbing or fading.
 - Plugins describe, the host draws: the plugin passes minutes, fractions and points, never strings for the readouts the host formats, never colors or sizes.
 - Both aarch64 and x86_64 build. `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` pass in both repos.
-- Measure RSS, idle CPU and binary size before Task 4 and after Task 7 ([docs/development.md#measuring](../../development.md#measuring)); record the numbers in the D-138/D-139 entries.
+- Measure RSS, idle CPU and binary size before Task 4 and after Task 7 ([docs/development.md#measuring](../../development.md#measuring)); record the numbers in the D-140/D-141 entries.
 - Versions: eave-api 0.1.11 → 0.1.12 (additive), ebb 0.3.0 → 0.3.1 (additive). Publishing and tags wait for the user.
 
 ## Review Focus
@@ -157,7 +157,7 @@ fn writes_hours_and_minutes_without_a_colon() {
 
 **Files:**
 - Modify: `plugins/battery/src/lib.rs` (`item`, its tests, module docs), `crates/eave-api/Cargo.toml` (0.1.12 — commit only)
-- Modify: `docs/design.md` (Components: a *Capsule* row; Palette/Motion where the battery is mentioned), `docs/decisions.md` (D-138), `docs/roadmap.md` if it lists the battery icon
+- Modify: `docs/design.md` (Components: a *Capsule* row; Palette/Motion where the battery is mentioned), `docs/decisions.md` (D-140), `docs/roadmap.md` if it lists the battery icon
 
 **Interfaces:**
 - Consumes: `ui::capsule`, `ui::Readout` (Task 3).
@@ -171,8 +171,8 @@ fn writes_hours_and_minutes_without_a_colon() {
 - [ ] **Step 3:** `cargo test -p eave-battery` → fails.
 - [ ] **Step 4: Implement** `readout()` from `self.left()` (seconds → minutes, rounded; `Some(0)`/`None` → percent; only while `Charging` or `Discharging`), and `item()` as `ui::hover(capsule(time), capsule(percent))` with `.charging(self.charging())`, `.tone(self.tone())`. Drop the `gulp(label)`. Update the module doc's first paragraph.
 - [ ] **Step 5:** `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings` → pass.
-- [ ] **Step 6: Docs.** D-138 "The battery says the time left": why time over percent (what you act on), why units and no colon (never read as the clock beside it), why a capsule without outline (the shape says battery; split ink keeps 1 % readable), what falls back to percent; alternatives A/B/C/E/F from the mockups with one line each on why not; the measurements. design.md: *Capsule* row in Components; mention it under Gulp in Motion.
-- [ ] **Step 7: Commit** `feat(battery): the time left in a capsule (D-138)`.
+- [ ] **Step 6: Docs.** D-140 "The battery says the time left": why time over percent (what you act on), why units and no colon (never read as the clock beside it), why a capsule without outline (the shape says battery; split ink keeps 1 % readable), what falls back to percent; alternatives A/B/C/E/F from the mockups with one line each on why not; the measurements. design.md: *Capsule* row in Components; mention it under Gulp in Motion.
+- [ ] **Step 7: Commit** `feat(battery): the time left in a capsule (D-140)`.
 - [ ] **Step 8: Start the bar from this worktree** (`cargo run --release`) and ask the user to look at it at a few charges, charging and not, light and glass.
 
 ### Task 5: `ui::forecast`, the charge over time
@@ -251,7 +251,7 @@ fn hours_wrap_at_midnight() {
 **Files:**
 - Create: `plugins/battery/src/history.rs`
 - Modify: `plugins/battery/src/lib.rs` (`Message::History`, field `past: Vec<(f32, f32)>`, subscription, popover), `plugins/battery/Cargo.toml` (`ebb = { package = "ebb-battery", version = "0.3.1" }`, same for `ebb-core`, `ebb-platform`)
-- Modify: `docs/decisions.md` (D-139), `docs/design.md` (Components: a *Forecast* row; Motion: the beam under Press/drag or its own row)
+- Modify: `docs/decisions.md` (D-141), `docs/design.md` (Components: a *Forecast* row; Motion: the beam under Press/drag or its own row)
 
 **Interfaces:**
 - Consumes: `ebb::Local::history`, `ebb::ChargePoint` (Task 1); `Node::past` (Task 5).
@@ -262,6 +262,6 @@ fn hours_wrap_at_midnight() {
 - [ ] **Step 3: Implement** `thin`, `watch`; subscribe to it only while `self.open && self.reading.forecast.is_some()` (next to `apps::watch`); clear `past` on `Closed`; pass `.past(self.past.clone())` to the forecast.
 - [ ] **Step 4:** `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings` → pass.
 - [ ] **Step 5: Measure** RSS (popover closed, and open for two minutes), idle CPU, binary size against Task 4's baseline.
-- [ ] **Step 6: Docs.** D-139 "The battery popover shows the charge over time": history from ebb's recording rather than an in-memory ring (it's already recorded, survives restarts, costs one short query a minute while open); the fan as straight lines to ebb's quantile times (ebb gives times, not trajectories; good enough to read and honest about its range); the scrub in the host (no messages, nothing at rest); the measurements. design.md rows.
-- [ ] **Step 7: Commit** `feat(battery): the last hour from ebb's recording (D-139)`.
+- [ ] **Step 6: Docs.** D-141 "The battery popover shows the charge over time": history from ebb's recording rather than an in-memory ring (it's already recorded, survives restarts, costs one short query a minute while open); the fan as straight lines to ebb's quantile times (ebb gives times, not trajectories; good enough to read and honest about its range); the scrub in the host (no messages, nothing at rest); the measurements. design.md rows.
+- [ ] **Step 7: Commit** `feat(battery): the last hour from ebb's recording (D-141)`.
 - [ ] **Step 8:** Start the bar from this worktree; ask the user to try it after a suspend too (the line should break).
